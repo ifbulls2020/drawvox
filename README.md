@@ -1,4 +1,4 @@
-# photo-manga-app
+# drawvox
 
 照片转漫画 Web 产品（海外市场 · 订阅+点数制 · 管线零 LLM，提示词全部代码模板拼装，生图走 APIMart GPT-Image-2.5）。
 

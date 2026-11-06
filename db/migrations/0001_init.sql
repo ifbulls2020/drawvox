@@ -1,5 +1,5 @@
--- photo-manga-app · D1 初始表结构（对应 MVP 计划 §6 核心数据表）
--- 执行：npx wrangler d1 migrations apply photo-manga-db --remote
+-- drawvox · D1 初始表结构（对应 MVP 计划 §6 核心数据表）
+-- 执行：npx wrangler d1 migrations apply drawvox-db --remote
 
 CREATE TABLE users (
   id          TEXT PRIMARY KEY,

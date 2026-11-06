@@ -9,7 +9,7 @@
 
 ## 2. GitHub（代码仓库 + 自动部署）
 - 地址：github.com → Sign up（如果已有账号跳过）
-- 建一个**私有**空仓库，名字建议就叫 `photo-manga-app`，不要勾 README/gitignore（本仓库会整包推上去）
+- 建一个**私有**空仓库，名字建议就叫 `drawvox`，不要勾 README/gitignore（本仓库会整包推上去）
 - 把仓库地址给我，我把本地这份代码推上去；之后你 Mac 上 `git clone` 到 `/Volumes/bigw/dev/` 就是你的本地副本
 - Pages 在 Cloudflare 后台连接这个仓库后，每次 push 自动部署前端
 
@@ -33,9 +33,9 @@
 ```bash
 # 首次（在你的 Mac 上 clone 之后）
 npx wrangler login                 # 浏览器授权你的 Cloudflare 账号
-npx wrangler d1 create photo-manga-db        # 把输出的 database_id 填回 apps/api/wrangler.toml
-npx wrangler r2 bucket create photo-manga-assets
-npx wrangler d1 migrations apply photo-manga-db --remote   # 建表
+npx wrangler d1 create drawvox-db        # 把输出的 database_id 填回 apps/api/wrangler.toml
+npx wrangler r2 bucket create drawvox-assets
+npx wrangler d1 migrations apply drawvox-db --remote   # 建表
 
 # 日常
 npx wrangler dev                   # 本地调试 API（在 apps/api/ 里跑）

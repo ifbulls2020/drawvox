@@ -1,1 +1,1 @@
-{"name":"photo-manga-api","private":true,"scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"}}
+{"name":"drawvox-api","private":true,"scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"}}

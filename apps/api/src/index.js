@@ -1,4 +1,4 @@
-// photo-manga-api · Cloudflare Worker
+// drawvox-api · Cloudflare Worker
 // 路由先行，业务逻辑按 Phase 2/3 逐步填入。所有密钥从 env（Workers Secret）读。
 
 const json = (data, status = 200) =>
@@ -13,7 +13,7 @@ export default {
     const path = url.pathname;
 
     if (path === "/api/health") {
-      return json({ ok: true, service: "photo-manga-api", ts: Date.now() });
+      return json({ ok: true, service: "drawvox-api", ts: Date.now() });
     }
 
     // Phase 2：登录（邮箱验证码 / Google）、角色与照片（R2 预签名直传）

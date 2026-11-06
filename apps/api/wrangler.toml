@@ -1,4 +1,4 @@
-name = "photo-manga-api"
+name = "drawvox-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
@@ -6,16 +6,16 @@ compatibility_date = "2026-11-01"
 [triggers]
 crons = ["* * * * *"]
 
-# 建好后把 database_id 换成 `wrangler d1 create photo-manga-db` 的输出
+# 建好后把 database_id 换成 `wrangler d1 create drawvox-db` 的输出
 [[d1_databases]]
 binding = "DB"
-database_name = "photo-manga-db"
+database_name = "drawvox-db"
 database_id = "REPLACE_AFTER_CREATE"
 migrations_dir = "../../db/migrations"
 
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "photo-manga-assets"
+bucket_name = "drawvox-assets"
 
 # 密钥用 wrangler secret put 注入，不要写进这个文件：
 # APIMART_API_KEY / RESEND_API_KEY / STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / SESSION_SECRET
