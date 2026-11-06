@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrawVox — Sign in</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .signin-wrap { max-width: 420px; margin: 8vh auto; padding: 0 20px; }
+  .signin-card { background: #fff; border: 1px solid #e8e0d4; border-radius: 16px; padding: 32px 28px; box-shadow: 0 8px 30px rgba(60,45,25,.06); }
+  .signin-card h1 { font-size: 24px; margin: 0 0 8px; }
+  .signin-card p.sub { color: #7a7264; margin: 0 0 24px; font-size: 14px; line-height: 1.5; }
+  .signin-card label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+  .signin-card input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #d9d2c4; border-radius: 10px; font-size: 16px; margin-bottom: 16px; background: #fffdf9; }
+  .signin-card input:focus { outline: 2px solid #ff6b4a55; border-color: #ff6b4a; }
+  .signin-card button.primary { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #ff6b4a; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .signin-card button.primary:disabled { opacity: .55; cursor: wait; }
+  .signin-card .msg { min-height: 20px; font-size: 14px; margin: 0 0 12px; }
+  .signin-card .msg.error { color: #c0362c; }
+  .signin-card .msg.ok { color: #1e7d46; }
+  .signin-card .switch { background: none; border: 0; color: #ff6b4a; cursor: pointer; font-size: 14px; padding: 0; margin-top: 12px; }
+  .code-input { letter-spacing: 8px; text-align: center; font-size: 22px !important; }
+</style>
+</head>
+<body>
+<div class="signin-wrap">
+  <div class="logo" style="text-align:center; font-size:22px; margin-bottom:20px;">DrawVox</div>
+  <div class="signin-card">
+    <h1>Sign in</h1>
+    <p class="sub">We email you a 6-digit code — no password to remember. New here? Signing in creates your account.</p>
+
+    <form id="emailForm">
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
+      <p class="msg" id="emailMsg"></p>
+      <button class="primary" id="sendBtn" type="submit">Email me a code</button>
+    </form>
+
+    <form id="codeForm" hidden>
+      <label for="code">6-digit code</label>
+      <input id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="••••••">
+      <p class="msg" id="codeMsg"></p>
+      <button class="primary" id="verifyBtn" type="submit">Verify &amp; sign in</button>
+      <button class="switch" id="backBtn" type="button">← Use a different email</button>
+    </form>
+  </div>
+  <p style="text-align:center; margin-top:16px;"><a href="index.html">← Back to home</a></p>
+</div>
+<script src="sign-in.js"></script>
+</body>
+</html>

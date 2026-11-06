@@ -32,7 +32,9 @@
 - Pages 项目 `drawvox` 已上线：https://drawvox.com 与 https://www.drawvox.com 均为 active，站点由 API 直传部署（非 Git 自动部署；更新站点需重跑直传流程）
 - Worker `drawvox-api` 已上线：https://api.drawvox.com/api/health 返回 200；Cron `* * * * *` 已设置；workers.dev 子域为 `drawvox`
 - D1 `drawvox-db` 已创建（database_id 见 apps/api/wrangler.toml），0001 迁移已执行（7 张业务表）
+- 登录系统已上线（2026-11-06）：邮箱验证码 + D1 会话（0002 迁移），含限流（同邮箱 60 秒冷却/每小时 5 次、同 IP 每小时 10 次、全站每天 90 次）、验证码 10 分钟过期/最多试 5 次；业务接口未登录一律 401；端到端验证通过（除邮件投递）。登录页 https://drawvox.com/sign-in.html
 - 待办：R2 需账号持有人在控制台 R2 页面手动启用一次，之后才能建 `drawvox-assets` 桶并给 Worker 补上 BUCKET 绑定
+- 待办：Resend 注册 + drawvox.com 域名验证（DNS 记录由 Muse 添加）+ 在 Worker 设置里存入 RESEND_API_KEY 密钥，之后验证码邮件才能真正发出
 
 ## 本地/部署常用命令（仓库根目录）
 

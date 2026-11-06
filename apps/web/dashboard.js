@@ -1,3 +1,29 @@
+// --- Auth guard (Phase 2): the dashboard requires a session cookie. ---
+(async () => {
+  const API = "https://api.drawvox.com";
+  try {
+    const r = await fetch(`${API}/api/auth/me`, { credentials: "include" });
+    if (!r.ok) throw new Error("unauthorized");
+    const { user } = await r.json();
+    const nameEl = document.querySelector(".user-name");
+    if (nameEl) nameEl.textContent = user.email;
+    const chip = document.querySelector(".user-chip");
+    if (chip && !document.getElementById("signOutBtn")) {
+      const btn = document.createElement("button");
+      btn.id = "signOutBtn";
+      btn.textContent = "Sign out";
+      btn.style.cssText = "margin-top:8px;background:none;border:1px solid #d9d2c4;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px;";
+      btn.addEventListener("click", async () => {
+        await fetch(`${API}/api/auth/logout`, { method: "POST", credentials: "include" });
+        location.href = "sign-in.html";
+      });
+      chip.appendChild(btn);
+    }
+  } catch {
+    location.href = "sign-in.html";
+  }
+})();
+
 // DrawVox dashboard — design prototype with mock data.
 // Catalog + pricing mirror packages/shared (catalog.js / points.js); wire to the API in Phase 2.
 
