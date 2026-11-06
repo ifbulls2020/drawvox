@@ -33,8 +33,8 @@
 - Worker `drawvox-api` 已上线：https://api.drawvox.com/api/health 返回 200；Cron `* * * * *` 已设置；workers.dev 子域为 `drawvox`
 - D1 `drawvox-db` 已创建（database_id 见 apps/api/wrangler.toml），0001 迁移已执行（7 张业务表）
 - 登录系统已上线（2026-11-06）：邮箱验证码 + D1 会话（0002 迁移），含限流（同邮箱 60 秒冷却/每小时 5 次、同 IP 每小时 10 次、全站每天 90 次）、验证码 10 分钟过期/最多试 5 次；业务接口未登录一律 401；端到端验证通过（除邮件投递）。登录页 https://drawvox.com/sign-in.html
-- 待办：R2 需账号持有人在控制台 R2 页面手动启用一次，之后才能建 `drawvox-assets` 桶并给 Worker 补上 BUCKET 绑定
-- 待办：Resend 注册 + drawvox.com 域名验证（DNS 记录由 Muse 添加）+ 在 Worker 设置里存入 RESEND_API_KEY 密钥，之后验证码邮件才能真正发出
+- R2 已启用（2026-11-06 晚），`drawvox-assets` 桶已创建，Worker 已补上 BUCKET 绑定（DB + BUCKET 双绑定，health 200）
+- Resend 已接通（2026-11-06 晚）：域名验证通过（记录由 Auto configure 写入 Cloudflare），RESEND_API_KEY 已存入 Worker 机密，实测发码成功（200）——登录全线打通
 
 ## 本地/部署常用命令（仓库根目录）
 
