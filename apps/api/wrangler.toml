@@ -6,11 +6,11 @@ compatibility_date = "2026-11-01"
 [triggers]
 crons = ["* * * * *"]
 
-# 建好后把 database_id 换成 `wrangler d1 create drawvox-db` 的输出
+# 2026-11-06 已通过 API 创建，database_id 为实际值
 [[d1_databases]]
 binding = "DB"
 database_name = "drawvox-db"
-database_id = "REPLACE_AFTER_CREATE"
+database_id = "eb348ff7-689e-4a81-9d39-c5c062b73976"
 migrations_dir = "../../db/migrations"
 
 [[r2_buckets]]
