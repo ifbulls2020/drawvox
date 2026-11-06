@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrawVox — Dashboard</title>
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<div class="shell">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">Draw<span>Vox</span></div>
+    <nav class="side-nav" id="sideNav">
+      <button class="nav-item active" data-view="overview">Overview</button>
+      <button class="nav-item" data-view="create">Create</button>
+      <button class="nav-item" data-view="characters">My Characters</button>
+      <button class="nav-item" data-view="gallery">My Gallery</button>
+      <button class="nav-item" data-view="credits">Credits &amp; Plan</button>
+      <button class="nav-item" data-view="settings">Settings</button>
+    </nav>
+    <div class="plan-box">
+      <div class="plan-name">Starter Pack</div>
+      <div class="plan-bar"><i style="width:62%"></i></div>
+      <div class="plan-note">120 credits left</div>
+      <button class="btn btn-dark btn-block" data-goto="credits">Upgrade</button>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">P</div>
+      <div>
+        <div class="user-name">perez@example.com</div>
+        <div class="user-sub">Free account</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+    <header class="topbar">
+      <h1 id="viewTitle">Overview</h1>
+      <div class="top-actions">
+        <span class="credits-pill">● 120 credits</span>
+        <button class="btn btn-accent" data-goto="create">+ New image</button>
+      </div>
+    </header>
+
+    <!-- ===== VIEW: OVERVIEW ===== -->
+    <section class="view active" id="view-overview">
+      <div class="stats">
+        <div class="stat"><div class="stat-num">120</div><div class="stat-label">Credits balance</div></div>
+        <div class="stat"><div class="stat-num">2</div><div class="stat-label">Characters</div></div>
+        <div class="stat"><div class="stat-num">18</div><div class="stat-label">Images generated</div></div>
+        <div class="stat"><div class="stat-num">1</div><div class="stat-label">Job in progress</div></div>
+      </div>
+
+      <div class="card job-card">
+        <div class="card-head"><h2>Generating now</h2><span class="badge badge-live">LIVE</span></div>
+        <div class="job-row">
+          <div class="thumb t-line">108</div>
+          <div class="job-info">
+            <div class="job-title">Yuki · Fine-Line Emotional Sketch · Floor side-sit</div>
+            <div class="job-sub">Started 40s ago · usually ready in 1–2 min · we’ll email you when it’s done</div>
+            <div class="progress"><i style="width:55%"></i></div>
+          </div>
+          <span class="badge">Generating…</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Recent results</h2><button class="link-btn" data-goto="gallery">See gallery →</button></div>
+        <div class="outputs" id="recentOutputs"></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: CREATE ===== -->
+    <section class="view" id="view-create">
+      <div class="create-grid">
+        <div class="card create-main">
+          <div class="step">
+            <div class="step-head"><span class="step-num">1</span><h2>Character</h2></div>
+            <div class="char-chips" id="charChips"></div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-num">2</span><h2>Style</h2><span class="step-hint">Detailed = looks more like you · Flat = stronger style, less likeness</span></div>
+            <div class="style-grid" id="styleGrid"></div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-num">3</span><h2>Pose</h2></div>
+            <div class="pose-groups" id="poseGroups"></div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-num">4</span><h2>Outfit</h2></div>
+            <div class="chip-row" id="outfitChips"></div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-num">5</span><h2>Framing &amp; quality</h2></div>
+            <div class="segmented" id="framingSeg">
+              <button class="seg active" data-val="bust">Bust / upper body</button>
+              <button class="seg" data-val="full">Full body</button>
+            </div>
+            <div class="segmented" id="tierSeg">
+              <button class="seg active" data-val="standard">Standard</button>
+              <button class="seg" data-val="hd">HD final</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="card summary">
+          <h2>Summary</h2>
+          <dl class="sum-list">
+            <div><dt>Character</dt><dd id="sumCharacter">Yuki</dd></div>
+            <div><dt>Style</dt><dd id="sumStyle">—</dd></div>
+            <div><dt>Pose</dt><dd id="sumPose">—</dd></div>
+            <div><dt>Outfit</dt><dd id="sumOutfit">Keep my clothes</dd></div>
+            <div><dt>Framing</dt><dd id="sumFraming">Bust / upper body</dd></div>
+            <div><dt>Quality</dt><dd id="sumTier">Standard</dd></div>
+          </dl>
+          <div class="sum-cost">
+            <span>Total</span>
+            <strong><span id="sumCost">2</span> credits</strong>
+          </div>
+          <p class="sum-note" id="sumNote">One-stage style · 1 generation call</p>
+          <button class="btn btn-accent btn-block btn-lg" id="generateBtn">Generate</button>
+          <p class="sum-fine">No free generations — every action shows its credit cost before you confirm.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: CHARACTERS ===== -->
+    <section class="view" id="view-characters">
+      <div class="char-grid" id="charGrid"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>New character</h2><span class="badge">10 credits · one-time per character</span></div>
+        <p class="muted">Upload 3–5 photos. We build one identity anchor per character and reuse it for every generation, so all your images stay recognisably you.</p>
+        <div class="slots">
+          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Front face</span><span class="slot-sub">Required · clear, facing camera</span></label>
+          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Side / three-quarter</span><span class="slot-sub">Required · at least one</span></label>
+          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Full body</span><span class="slot-sub">Optional · outfits fill in if missing</span></label>
+        </div>
+        <label class="consent"><input type="checkbox"> I agree to the processing of my facial photos to create my character (required, GDPR consent).</label>
+        <button class="btn btn-dark">Create character · 10 credits</button>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: GALLERY ===== -->
+    <section class="view" id="view-gallery">
+      <div class="card">
+        <div class="card-head"><h2>All results</h2><span class="muted">Filter by character / style — coming with live data</span></div>
+        <div class="outputs outputs-lg" id="galleryOutputs"></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: CREDITS ===== -->
+    <section class="view" id="view-credits">
+      <div class="plans">
+        <div class="card plan-card">
+          <h2>Starter Pack</h2>
+          <div class="price">$2.99 <span>one-time</span></div>
+          <ul><li>1 character included</li><li>30 credits</li><li>All 10 styles &amp; 20 poses</li></ul>
+          <button class="btn btn-dark btn-block">Buy Starter Pack</button>
+        </div>
+        <div class="card plan-card featured">
+          <h2>Creator</h2>
+          <div class="price">$9.99 <span>/ month</span></div>
+          <ul><li>300 credits / month</li><li>Up to 5 characters</li><li>HD generations included in credit price</li></ul>
+          <button class="btn btn-accent btn-block">Subscribe</button>
+        </div>
+        <div class="card plan-card">
+          <h2>Studio</h2>
+          <div class="price">$24.99 <span>/ month</span></div>
+          <ul><li>900 credits / month</li><li>Unlimited characters</li><li>New styles monthly</li></ul>
+          <button class="btn btn-dark btn-block">Subscribe</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Credit history</h2></div>
+        <table class="ledger">
+          <thead><tr><th>Date</th><th>Action</th><th>Change</th><th>Balance</th></tr></thead>
+          <tbody>
+            <tr><td>Nov 6</td><td>Starter Pack purchase</td><td class="plus">+30</td><td>150</td></tr>
+            <tr><td>Nov 6</td><td>Create character “Yuki”</td><td class="minus">−10</td><td>120</td></tr>
+            <tr><td>Nov 6</td><td>Generate · Big-Head Deadpan (standard)</td><td class="minus">−2</td><td>118</td></tr>
+            <tr><td>Nov 6</td><td>Generate · Fine-Line Emotional Sketch (two-stage)</td><td class="minus">−4</td><td>114</td></tr>
+            <tr><td>Nov 6</td><td>Re-roll top-up</td><td class="plus">+6</td><td>120</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Every paid tier is priced so that spending all its credits costs us less than 35% of the plan price.</p>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: SETTINGS ===== -->
+    <section class="view" id="view-settings">
+      <div class="card">
+        <div class="card-head"><h2>Account</h2></div>
+        <label class="field"><span>Email</span><input type="email" value="perez@example.com"></label>
+        <label class="field"><span>Sign-in</span><input type="text" value="Email code + Google" disabled></label>
+        <button class="btn btn-dark">Save</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Your photos &amp; data</h2></div>
+        <p class="muted">Original photos are kept only as long as needed to build your character and re-run generations; identity anchors are stored per character. You can export or delete everything at any time.</p>
+        <div class="danger-row">
+          <button class="btn btn-ghost">Download my data</button>
+          <button class="btn btn-ghost">Delete a character…</button>
+          <button class="btn btn-danger">Delete all my data</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="dashboard.js"></script>
+</body>
+</html>
