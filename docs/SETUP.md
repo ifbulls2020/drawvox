@@ -28,6 +28,12 @@
 
 ---
 
+## 部署状态（2026-11-06，Muse 经 Cloudflare API 完成）
+- Pages 项目 `drawvox` 已上线：https://drawvox.com 与 https://www.drawvox.com 均为 active，站点由 API 直传部署（非 Git 自动部署；更新站点需重跑直传流程）
+- Worker `drawvox-api` 已上线：https://api.drawvox.com/api/health 返回 200；Cron `* * * * *` 已设置；workers.dev 子域为 `drawvox`
+- D1 `drawvox-db` 已创建（database_id 见 apps/api/wrangler.toml），0001 迁移已执行（7 张业务表）
+- 待办：R2 需账号持有人在控制台 R2 页面手动启用一次，之后才能建 `drawvox-assets` 桶并给 Worker 补上 BUCKET 绑定
+
 ## 本地/部署常用命令（仓库根目录）
 
 ```bash
