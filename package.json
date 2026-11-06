@@ -1,0 +1,1 @@
+{"name":"photo-manga-app","private":true,"scripts":{"deploy:api":"npm --prefix apps/api run deploy","dev:api":"npm --prefix apps/api run dev"},"version":"0.1.0","workspaces":["apps/*","packages/*"]}
