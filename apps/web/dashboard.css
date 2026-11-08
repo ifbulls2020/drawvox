@@ -143,6 +143,11 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .slot-title { font-weight: 700; }
 .slot-sub { font-size: 12px; color: var(--ink-soft); }
 .consent { display: flex; gap: 8px; font-size: 13.5px; margin: 6px 0 14px; align-items: flex-start; }
+.char-name { width: 100%; box-sizing: border-box; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 15px; margin: 4px 0 2px; background: #fff; }
+.char-name:focus { outline: none; border-color: var(--accent); }
+.char-card .ops { display: flex; flex-direction: column; gap: 6px; margin-left: auto; }
+.char-card .ops .btn { padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
+.slot.filled { border-style: solid; border-color: var(--good); }
 
 /* ---------- credits ---------- */
 .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }

@@ -55,15 +55,29 @@ const OUTFITS = [
   "Traditional 1", "Traditional 2", "Seasonal 1",
 ];
 
-const CHARACTERS = [
-  { name: "Yuki", type: "detailed", slots: { front: true, side: true, full: false } },
-  { name: "Alex", type: "flat", slots: { front: true, side: true, full: true } },
-];
+// Characters — live data (Phase 2 2a). Loaded from GET /api/characters on init.
+const API_BASE = "https://api.drawvox.com";
+let characters = [];
+async function api(path, opts = {}) {
+  const r = await fetch(`${API_BASE}${path}`, { credentials: "include", ...opts });
+  let data = null;
+  try { data = await r.json(); } catch { /* non-JSON body */ }
+  return { ok: r.ok, status: r.status, data };
+}
+async function loadCharacters() {
+  const { ok, data } = await api("/api/characters");
+  characters = ok && data && Array.isArray(data.characters) ? data.characters : [];
+  if (!characters.find((c) => c.id === state.characterId)) {
+    state.characterId = characters.length ? characters[0].id : null;
+  }
+}
+const selectedCharacter = () => characters.find((c) => c.id === state.characterId) || null;
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // draft — pending billing calibration
 
 const state = {
-  character: "Yuki",
+  characterId: null,
   style: STYLES[0],
   pose: "Front stand",
   outfit: "Keep my clothes",
@@ -85,28 +99,124 @@ function goto(view) {
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => goto(n.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
 
-/* ---------- characters ---------- */
+/* ---------- characters (live, Phase 2 2a) ---------- */
+async function uploadPhoto(charId, slot, file, quiet = false) {
+  const form = new FormData();
+  form.append("slot", slot);
+  form.append("file", file);
+  const { ok, data } = await api(`/api/characters/${charId}/photos`, { method: "POST", body: form });
+  if (ok) return true;
+  if (!quiet) {
+    alert(data && data.error === "bad_file"
+      ? "That photo didn't work — use a JPG, PNG or WebP under 10 MB."
+      : "Upload failed — please try again.");
+  }
+  return false;
+}
+
 function renderCharacters() {
   $("#charChips").innerHTML =
-    CHARACTERS.map((c) => `<button class="chip ${state.character === c.name ? "active" : ""}" data-char="${c.name}">${c.name}</button>`).join("") +
+    characters.map((c) => `<button class="chip ${state.characterId === c.id ? "active" : ""}" data-char="${c.id}">${escapeHtml(c.name)}</button>`).join("") +
     `<button class="chip dashed" data-goto="characters">+ New character · 10 credits</button>`;
   document.querySelectorAll("#charChips [data-char]").forEach((b) =>
-    b.addEventListener("click", () => { state.character = b.dataset.char; renderCharacters(); renderSummary(); }));
+    b.addEventListener("click", () => { state.characterId = b.dataset.char; renderCharacters(); renderSummary(); }));
   document.querySelectorAll('#charChips [data-goto]').forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
 
-  $("#charGrid").innerHTML = CHARACTERS.map((c) => `
+  $("#charGrid").innerHTML = characters.length ? characters.map((c) => `
     <div class="char-card">
-      <div class="thumb ${typeClass(c.type)}">${c.name[0]}</div>
+      <div class="thumb t-detail">${escapeHtml((c.name || "?")[0])}</div>
       <div>
-        <b>${c.name}</b>
+        <b>${escapeHtml(c.name)}</b>
         <div class="slot-status">
           Front face <span class="${c.slots.front ? "ok" : ""}">${c.slots.front ? "✓" : "—"}</span> ·
           Side <span class="${c.slots.side ? "ok" : ""}">${c.slots.side ? "✓" : "—"}</span> ·
           Full body <span class="${c.slots.full ? "ok" : ""}">${c.slots.full ? "✓" : "missing"}</span>
         </div>
-        <div class="slot-status">Identity anchor ready</div>
+        <div class="slot-status">${c.anchor_ready ? "Identity anchor ready" : "Anchor not built yet"}</div>
       </div>
-    </div>`).join("");
+      <div class="ops">
+        ${["front", "side", "full"].filter((s) => !c.slots[s]).map((s) =>
+          `<label class="btn btn-ghost">Upload ${s}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-char="${c.id}" data-slot="${s}"></label>`).join("")}
+        <button class="btn btn-danger" data-del="${c.id}">Delete</button>
+      </div>
+    </div>`).join("") : `<p class="muted">No characters yet — create your first one below (10 credits).</p>`;
+
+  // per-slot uploads on existing cards
+  document.querySelectorAll("#charGrid input[type=file][data-char]").forEach((input) =>
+    input.addEventListener("change", async () => {
+      if (!input.files[0]) return;
+      if (await uploadPhoto(input.dataset.char, input.dataset.slot, input.files[0])) {
+        await loadCharacters(); renderCharacters(); renderSummary();
+      }
+      input.value = "";
+    }));
+  // delete buttons
+  document.querySelectorAll("#charGrid [data-del]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const c = characters.find((x) => x.id === b.dataset.del);
+      if (!c || !confirm(`Delete character "${c.name}" and all its photos? This can't be undone.`)) return;
+      const { ok } = await api(`/api/characters/${c.id}`, { method: "DELETE" });
+      if (ok) { await loadCharacters(); renderCharacters(); renderSummary(); }
+      else alert("Couldn't delete that character — please try again.");
+    }));
+}
+
+/* ---------- new character form ---------- */
+const stagedPhotos = { front: null, side: null, full: null };
+function bindNewCharacterForm() {
+  document.querySelectorAll("#view-characters .slot[data-slot]").forEach((label) => {
+    const slot = label.dataset.slot;
+    const input = label.querySelector("input[type=file]");
+    const sub = label.querySelector(".slot-sub");
+    sub.dataset.orig = sub.textContent;
+    input.addEventListener("change", () => {
+      stagedPhotos[slot] = input.files[0] || null;
+      label.classList.toggle("filled", !!stagedPhotos[slot]);
+      sub.textContent = stagedPhotos[slot] ? `✓ ${stagedPhotos[slot].name}` : sub.dataset.orig;
+    });
+  });
+
+  $("#createCharBtn").addEventListener("click", async () => {
+    const msg = $("#charFormMsg");
+    const name = $("#newCharName").value.trim();
+    if (!name) { msg.textContent = "Give your character a name first."; return; }
+    if (!$("#consentBox").checked) { msg.textContent = "Please tick the consent box — we need it to process facial photos."; return; }
+    if (!stagedPhotos.front || !stagedPhotos.side) { msg.textContent = "Front face and side photos are required."; return; }
+    const btn = $("#createCharBtn");
+    btn.disabled = true; btn.textContent = "Creating…"; msg.textContent = "";
+    const { ok, status, data } = await api("/api/characters", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!ok) {
+      btn.disabled = false; btn.textContent = "Create character · 10 credits";
+      msg.textContent = status === 402
+        ? `Not enough credits — creating a character costs 10, you have ${data && data.balance != null ? data.balance : 0}.`
+        : "Couldn't create the character — please try again.";
+      return;
+    }
+    const charId = data.character.id;
+    for (const slot of ["front", "side", "full"]) {
+      if (stagedPhotos[slot]) await uploadPhoto(charId, slot, stagedPhotos[slot], true);
+    }
+    // reset the form
+    $("#newCharName").value = "";
+    $("#consentBox").checked = false;
+    for (const slot of ["front", "side", "full"]) {
+      stagedPhotos[slot] = null;
+      const label = document.querySelector(`#view-characters .slot[data-slot="${slot}"]`);
+      if (label) {
+        label.classList.remove("filled");
+        label.querySelector("input[type=file]").value = "";
+        label.querySelector(".slot-sub").textContent = label.querySelector(".slot-sub").dataset.orig;
+      }
+    }
+    await loadCharacters();
+    state.characterId = charId;
+    renderCharacters(); renderSummary();
+    msg.textContent = `Character "${name}" created.`;
+    btn.disabled = false; btn.textContent = "Create character · 10 credits";
+  });
 }
 
 /* ---------- styles / poses / outfits ---------- */
@@ -156,7 +266,8 @@ function cost() {
   return { total, note: state.style.stages > 1 ? "Two-stage style · 2 generation calls" : "One-stage style · 1 generation call" };
 }
 function renderSummary() {
-  $("#sumCharacter").textContent = state.character;
+  const sel = selectedCharacter();
+  $("#sumCharacter").textContent = sel ? sel.name : "—";
   $("#sumStyle").textContent = state.style.name;
   $("#sumPose").textContent = state.pose;
   $("#sumOutfit").textContent = state.outfit;
@@ -195,10 +306,12 @@ $("#generateBtn").addEventListener("click", () => {
 });
 
 /* ---------- init ---------- */
-renderCharacters();
+renderCharacters(); // empty state until the live list loads below
 renderStyles();
 renderPoses();
 renderOutfits();
 bindSegmented("framingSeg", "framing");
 bindSegmented("tierSeg", "tier");
+bindNewCharacterForm();
 renderSummary();
+loadCharacters().then(() => { renderCharacters(); renderSummary(); });

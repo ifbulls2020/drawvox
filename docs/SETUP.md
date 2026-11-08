@@ -35,6 +35,7 @@
 - 登录系统已上线（2026-11-06）：邮箱验证码 + D1 会话（0002 迁移），含限流（同邮箱 60 秒冷却/每小时 5 次、同 IP 每小时 10 次、全站每天 90 次）、验证码 10 分钟过期/最多试 5 次；业务接口未登录一律 401；端到端验证通过（除邮件投递）。登录页 https://drawvox.com/sign-in.html
 - R2 已启用（2026-11-06 晚），`drawvox-assets` 桶已创建，Worker 已补上 BUCKET 绑定（DB + BUCKET 双绑定，health 200）
 - Resend 已接通（2026-11-06 晚）：域名验证通过（记录由 Auto configure 写入 Cloudflare），RESEND_API_KEY 已存入 Worker 机密，实测发码成功（200）——登录全线打通
+- Phase 2 2a 已上线（2026-11-09，端到端实测通过）：0003 迁移（jobs 补 stage / stage_ref / finished_at）；新用户注册自动赠 30 积分（beta_grant，Phase 3 上线 starter pack 后关闭）；角色接口 POST/GET /api/characters（建角色扣 10 分，余额不足 402）、照片上传 POST /api/characters/:id/photos（multipart，jpg/png/webp ≤ 10 MB，存 R2 `users/<uid>/characters/<cid>/<slot>.<ext>`）、删角色 DELETE（删 R2 对象 + 行软删，不退款）；目录 GET /api/catalog（10 风格 / 5 姿势组 / 12 服装 + 2 默认）；余额只读 GET /api/billing/balance；Dashboard 的 My Characters 视图已接真接口（其余视图仍为 mock，2c 接线）。/api/jobs 与 Stripe webhook 仍为 501（2b / Phase 3）。测试数据已全部清理。
 
 ## 本地/部署常用命令（仓库根目录）
 

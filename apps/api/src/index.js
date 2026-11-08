@@ -13,6 +13,52 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 
+// ---- Phase 2 2a: 角色与照片 ----
+// 内测积分（设计 §0）：新用户注册赠 30 分（够建 1 个角色 + 10 次标准生成），
+// Phase 3 上线 starter pack 后关闭赠送。
+const BETA_GRANT_POINTS = 30;
+const CREATE_CHARACTER_POINTS = 10;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_EXT_BY_TYPE = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const VALID_SLOTS = new Set(["front", "side", "full"]);
+
+// 目录数据：packages/shared/catalog.js 的内联副本（Worker 以单文件部署，无打包步骤，
+// 不能 import 共享包）。改目录时两边同步。
+const CATALOG = {
+  styles: [
+    { id: "s092", source: "092", name_en: "Big-Head Deadpan Hand-Drawn", type: "detailed", stages: 1, needsRefImage: true, tested: "male" },
+    { id: "s108", source: "108", name_en: "Fine-Line Emotional Sketch", type: "line", stages: 2, needsRefImage: true, tested: "female" },
+    { id: "s084", source: "084", name_en: "Quiet Low-Saturation Editorial", type: "flat", stages: 2, needsRefImage: true, tested: "female" },
+    { id: "s091", source: "091", name_en: "Classic Rounded Manga", type: "detailed", stages: 1, needsRefImage: true, tested: null },
+    { id: "s085", source: "085", name_en: "Minimal Fashion Line Figure", type: "line", stages: 1, needsRefImage: true, tested: null },
+    { id: "s086", source: "086", name_en: "Cool Monochrome Minimal Figure", type: "line/flat", stages: 1, needsRefImage: true, tested: null },
+    { id: "s088", source: "088", name_en: "Airy Watercolor Figure", type: "detailed", stages: 1, needsRefImage: true, tested: null },
+    { id: "s090", source: "090", name_en: "Folklore Ink Cartoon", type: "detailed", stages: 1, needsRefImage: true, tested: null },
+    { id: "s001", source: "001", name_en: "Silly Daily Doodle", type: "flat", stages: 1, needsRefImage: false, tested: null },
+    { id: "s003", source: "003", name_en: "Fine-Line Urban Vignette", type: "line", stages: 1, needsRefImage: true, tested: null },
+  ],
+  style_backups: ["089", "002", "006", "124"],
+  pose_groups: {
+    standing: ["front-stand", "three-quarter-stand", "hands-in-pockets", "walking"],
+    sitting: ["chair-sit", "floor-side-sit", "steps-sit", "cross-legged-sit"],
+    daily: ["wave-hello", "thumbs-up", "arms-crossed", "chin-rest"],
+    props: ["holding-coffee", "holding-book", "headphones", "phone-selfie"],
+    mood: ["looking-back", "stretching", "leaning-wall", "wind-hair-gaze"],
+  },
+  outfit_slots: [
+    { id: "casual-1", group: "daily casual" }, { id: "casual-2", group: "daily casual" }, { id: "casual-3", group: "daily casual" },
+    { id: "campus-1", group: "campus" }, { id: "campus-2", group: "campus" },
+    { id: "street-1", group: "street" }, { id: "street-2", group: "street" },
+    { id: "formal-1", group: "formal" }, { id: "formal-2", group: "formal" },
+    { id: "traditional-1", group: "traditional" }, { id: "traditional-2", group: "traditional" },
+    { id: "seasonal-1", group: "seasonal" },
+  ],
+  outfit_defaults: [
+    { id: "own-clothes", name_en: "Keep the clothes from my photo" },
+    { id: "style-decides", name_en: "Let the style decide" },
+  ],
+};
+
 const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -146,7 +192,15 @@ async function verifyCode(request, env) {
   let user = await env.DB.prepare(`SELECT id, email FROM users WHERE email = ?`).bind(email).first();
   if (!user) {
     user = { id: newId(), email };
-    await env.DB.prepare(`INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)`).bind(user.id, email, now()).run();
+    const t0 = now();
+    // 新用户：建用户行 + 内测赠送 30 积分，同一批写入（设计 §0）。
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)`).bind(user.id, email, t0),
+      env.DB.prepare(
+        `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+         VALUES (?, ?, ?, 'beta_grant', NULL, NULL, ?, ?)`
+      ).bind(newId(), user.id, BETA_GRANT_POINTS, BETA_GRANT_POINTS, t0),
+    ]);
   }
 
   const token = randomToken();
@@ -170,6 +224,138 @@ async function logout(request, env) {
     await env.DB.prepare(`DELETE FROM sessions WHERE id = ?`).bind(id).run();
   }
   return { data: { ok: true }, status: 200, headers: { "Set-Cookie": sessionCookie("", 0) } };
+}
+
+// ---- Phase 2 2a: 积分 / 角色 / 照片 ----
+
+async function getBalance(env, userId) {
+  const row = await env.DB.prepare(
+    `SELECT balance_after FROM credit_ledger WHERE user_id = ?
+     ORDER BY created_at DESC, rowid DESC LIMIT 1`
+  ).bind(userId).first();
+  return row ? row.balance_after : 0;
+}
+
+function publicCharacter(row, slots) {
+  return {
+    id: row.id,
+    name: row.name,
+    created_at: row.created_at,
+    slots: { front: !!slots.front, side: !!slots.side, full: !!slots.full },
+    anchor_ready: !!row.anchor_key,
+  };
+}
+
+async function listCharacters(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT c.id AS id, c.name AS name, c.anchor_key AS anchor_key, c.created_at AS created_at,
+            p.slot AS slot
+       FROM characters c LEFT JOIN photos p ON p.character_id = c.id
+      WHERE c.user_id = ? AND c.deleted_at IS NULL
+      ORDER BY c.created_at DESC, c.rowid DESC`
+  ).bind(user.id).all();
+  const byId = new Map();
+  for (const r of results || []) {
+    if (!byId.has(r.id)) byId.set(r.id, { row: r, slots: {} });
+    if (r.slot) byId.get(r.id).slots[r.slot] = true;
+  }
+  return {
+    data: { characters: [...byId.values()].map(({ row, slots }) => publicCharacter(row, slots)) },
+    status: 200,
+  };
+}
+
+async function createCharacter(request, env, user) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const name = String(body.name || "").trim();
+  if (!name || name.length > 100) return { data: { error: "invalid_name" }, status: 400 };
+
+  const balance = await getBalance(env, user.id);
+  if (balance < CREATE_CHARACTER_POINTS) {
+    return { data: { error: "insufficient_points", balance, required: CREATE_CHARACTER_POINTS }, status: 402 };
+  }
+  const charId = newId();
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO characters (id, user_id, name, created_at) VALUES (?, ?, ?, ?)`)
+      .bind(charId, user.id, name, t),
+    env.DB.prepare(
+      `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+       VALUES (?, ?, ?, 'create_character', NULL, NULL, ?, ?)`
+    ).bind(newId(), user.id, -CREATE_CHARACTER_POINTS, balance - CREATE_CHARACTER_POINTS, t),
+  ]);
+  return {
+    data: {
+      character: { id: charId, name, created_at: t, slots: { front: false, side: false, full: false }, anchor_ready: false },
+      balance: balance - CREATE_CHARACTER_POINTS,
+    },
+    status: 201,
+  };
+}
+
+async function getOwnCharacter(env, user, charId) {
+  return env.DB.prepare(
+    `SELECT * FROM characters WHERE id = ? AND user_id = ? AND deleted_at IS NULL`
+  ).bind(charId, user.id).first();
+}
+
+async function uploadPhoto(request, env, user, charId) {
+  const character = await getOwnCharacter(env, user, charId);
+  if (!character) return { data: { error: "not_found" }, status: 404 };
+
+  let form;
+  try { form = await request.formData(); } catch { return { data: { error: "bad_file" }, status: 400 }; }
+  const slot = String(form.get("slot") || "");
+  if (!VALID_SLOTS.has(slot)) return { data: { error: "invalid_slot" }, status: 400 };
+  const file = form.get("file");
+  if (!file || typeof file !== "object" || typeof file.size !== "number") {
+    return { data: { error: "bad_file" }, status: 400 };
+  }
+  const ext = PHOTO_EXT_BY_TYPE[file.type];
+  if (!ext || file.size <= 0 || file.size > MAX_PHOTO_BYTES) {
+    return { data: { error: "bad_file" }, status: 400 };
+  }
+
+  const key = `users/${user.id}/characters/${charId}/${slot}.${ext}`;
+  await env.BUCKET.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+
+  const t = now();
+  const existing = await env.DB.prepare(
+    `SELECT id FROM photos WHERE character_id = ? AND slot = ?`
+  ).bind(charId, slot).first();
+  if (existing) {
+    await env.DB.prepare(`UPDATE photos SET r2_key = ?, created_at = ? WHERE id = ?`).bind(key, t, existing.id).run();
+    return { data: { photo: { id: existing.id, character_id: charId, slot, r2_key: key, created_at: t } }, status: 201 };
+  }
+  const photoId = newId();
+  await env.DB.prepare(
+    `INSERT INTO photos (id, character_id, slot, r2_key, created_at) VALUES (?, ?, ?, ?, ?)`
+  ).bind(photoId, charId, slot, key, t).run();
+  return { data: { photo: { id: photoId, character_id: charId, slot, r2_key: key, created_at: t } }, status: 201 };
+}
+
+async function deleteCharacter(env, user, charId) {
+  const character = await getOwnCharacter(env, user, charId);
+  if (!character) return { data: { error: "not_found" }, status: 404 };
+
+  const { results } = await env.DB.prepare(
+    `SELECT r2_key FROM photos WHERE character_id = ?`
+  ).bind(charId).all();
+  const keys = (results || []).map((r) => r.r2_key);
+  if (character.anchor_key) keys.push(character.anchor_key);
+  await Promise.all(keys.map((k) => env.BUCKET.delete(k)));
+  await env.DB.prepare(`UPDATE characters SET deleted_at = ? WHERE id = ?`).bind(now(), charId).run();
+  return { data: { ok: true }, status: 200 };
+}
+
+async function getBillingBalance(env, user) {
+  const balance = await getBalance(env, user.id);
+  const { results } = await env.DB.prepare(
+    `SELECT id, delta, reason, job_id, balance_after, created_at FROM credit_ledger
+      WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20`
+  ).bind(user.id).all();
+  return { data: { balance, ledger: results || [] }, status: 200 };
 }
 
 export default {
@@ -204,17 +390,44 @@ export default {
       return reply(r.data, r.status, r.headers || {});
     }
 
-    // ---- 以下业务接口必须先登录（Phase 2/3 逻辑逐步填入）----
+    // ---- 以下业务接口必须先登录 ----
     const needsAuth =
       path.startsWith("/api/characters") ||
       path.startsWith("/api/jobs") ||
       path.startsWith("/api/billing/") ||
+      path === "/api/catalog" ||
       path === "/api/stripe/webhook";
     if (needsAuth) {
       if (path === "/api/stripe/webhook") return reply({ error: "not_implemented", phase: 3 }, 501);
       const user = await getSessionUser(env, request);
       if (!user) return reply({ error: "unauthorized" }, 401);
-      if (path.startsWith("/api/characters")) return reply({ error: "not_implemented", phase: 2 }, 501);
+
+      // Phase 2 2a：角色与照片 + 目录 + 余额只读
+      if (path === "/api/catalog" && request.method === "GET") return reply(CATALOG);
+      if (path === "/api/billing/balance" && request.method === "GET") {
+        const r = await getBillingBalance(env, user);
+        return reply(r.data, r.status);
+      }
+      const parts = path.split("/");
+      if (parts[1] === "api" && parts[2] === "characters") {
+        if (parts.length === 3 && request.method === "POST") {
+          const r = await createCharacter(request, env, user);
+          return reply(r.data, r.status);
+        }
+        if (parts.length === 3 && request.method === "GET") {
+          const r = await listCharacters(env, user);
+          return reply(r.data, r.status);
+        }
+        if (parts.length === 5 && parts[4] === "photos" && request.method === "POST") {
+          const r = await uploadPhoto(request, env, user, parts[3]);
+          return reply(r.data, r.status);
+        }
+        if (parts.length === 4 && request.method === "DELETE") {
+          const r = await deleteCharacter(env, user, parts[3]);
+          return reply(r.data, r.status);
+        }
+        return reply({ error: "not_found" }, 404);
+      }
       if (path.startsWith("/api/jobs")) return reply({ error: "not_implemented", phase: 2 }, 501);
       if (path.startsWith("/api/billing/")) return reply({ error: "not_implemented", phase: 3 }, 501);
     }

@@ -138,13 +138,15 @@
       <div class="card">
         <div class="card-head"><h2>New character</h2><span class="badge">10 credits · one-time per character</span></div>
         <p class="muted">Upload 3–5 photos. We build one identity anchor per character and reuse it for every generation, so all your images stay recognisably you.</p>
+        <input id="newCharName" class="char-name" type="text" maxlength="100" placeholder="Character name, e.g. Yuki" autocomplete="off">
         <div class="slots">
-          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Front face</span><span class="slot-sub">Required · clear, facing camera</span></label>
-          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Side / three-quarter</span><span class="slot-sub">Required · at least one</span></label>
-          <label class="slot"><input type="file" accept="image/*" hidden><span class="slot-title">Full body</span><span class="slot-sub">Optional · outfits fill in if missing</span></label>
+          <label class="slot" data-slot="front"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Front face</span><span class="slot-sub">Required · clear, facing camera</span></label>
+          <label class="slot" data-slot="side"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Side / three-quarter</span><span class="slot-sub">Required · at least one</span></label>
+          <label class="slot" data-slot="full"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Full body</span><span class="slot-sub">Optional · outfits fill in if missing</span></label>
         </div>
-        <label class="consent"><input type="checkbox"> I agree to the processing of my facial photos to create my character (required, GDPR consent).</label>
-        <button class="btn btn-dark">Create character · 10 credits</button>
+        <label class="consent"><input type="checkbox" id="consentBox"> I agree to the processing of my facial photos to create my character (required, GDPR consent).</label>
+        <button class="btn btn-dark" id="createCharBtn">Create character · 10 credits</button>
+        <p class="muted" id="charFormMsg"></p>
       </div>
     </section>
 
