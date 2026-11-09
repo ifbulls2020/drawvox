@@ -2,7 +2,8 @@
 // 登录：邮箱验证码（Resend 发送）+ D1 会话（令牌只存哈希）。
 // 防滥用：验证码 10 分钟过期 / 最多试 5 次 / 同邮箱 60 秒冷却 + 每小时 5 次 /
 //         同 IP 每小时 10 次 / 全站每天 90 次（卡 Resend 免费版 100 封/天）。
-// 密钥从 env（Workers Secret）读：RESEND_API_KEY（未配置时发码接口返回 email_not_configured）。
+// 密钥从 env（Workers Secret）读：RESEND_API_KEY（未配置时发码接口返回 email_not_configured）、
+// APIMART_API_KEY（未配置时 Cron 静默跳过，不扣费、不退款、不改任务状态）。
 
 const ALLOWED_ORIGINS = new Set([
   "https://drawvox.com",
@@ -24,41 +25,382 @@ const VALID_SLOTS = new Set(["front", "side", "full"]);
 
 // 目录数据：packages/shared/catalog.js 的内联副本（Worker 以单文件部署，无打包步骤，
 // 不能 import 共享包）。改目录时两边同步。
+// 目录数据：packages/shared/catalog.js 的完整内联副本（Worker 以单文件部署，无打包步骤，
+// 不能 import 共享包）。改目录时改 catalog.js 后重新生成这份副本再部署。
+// 字段名与 catalog.js 完全一致（画风 stage_count / traits / refImage / artist；
+// 姿势为完整对象，含 image 与 desc_en），供 2b 生成链路直接使用。
 const CATALOG = {
-  styles: [
-    { id: "FD-010", source: "092", name_en: "Rebellious Big-Head Deadpan Figure", type: "detailed", stages: 1, needsRefImage: true, tested: "male" },
-    { id: "FD-026", source: "108", name_en: "Delicate Emotional Female Line", type: "line", stages: 2, needsRefImage: true, tested: "female" },
-    { id: "FD-002", source: "084", name_en: "Quiet Low-Saturation Japanese Editorial", type: "flat", stages: 2, needsRefImage: true, tested: "female" },
-    { id: "FD-009", source: "091", name_en: "Classic Rounded Manga Character", type: "detailed", stages: 1, needsRefImage: true, tested: null },
-    { id: "FD-003", source: "085", name_en: "Minimal Fashion Line Figure", type: "line", stages: 1, needsRefImage: true, tested: null },
-    { id: "FD-004", source: "086", name_en: "Cool Minimal Black-and-White Figure", type: "line/flat", stages: 1, needsRefImage: true, tested: null },
-    { id: "FD-006", source: "088", name_en: "Airy Transparent Watercolor Figure", type: "detailed", stages: 1, needsRefImage: true, tested: null },
-    { id: "FD-008", source: "090", name_en: "Folklore Monster Ink Cartoon", type: "detailed", stages: 1, needsRefImage: true, tested: null },
-    { id: "FA-001", source: "001", name_en: "Playful Deadpan Doodle", type: "flat", stages: 1, needsRefImage: false, tested: null },
-    { id: "FA-003", source: "003", name_en: "Fine-Line Urban Miniature", type: "line", stages: 1, needsRefImage: true, tested: null },
+  "styles": [
+    {
+      "id": "FD-010",
+      "legacy": "092",
+      "name_en": "Rebellious Big-Head Deadpan Figure",
+      "artist": "Yoshitomo Nara",
+      "group": "FD",
+      "type": "detailed",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": "male",
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-010.webp",
+      "traits": "大头冷脸、叛逆眼神、极少背景、怪可爱；人物轮廓优先于细节堆砌，脸型、头身比例与手脚形状要形成清楚而独立的视觉语言；表情偏冷脸、尴尬或突然夸张，姿态要有明确喜剧节奏，避免统一的可爱微笑。"
+    },
+    {
+      "id": "FD-026",
+      "legacy": "108",
+      "name_en": "Delicate Emotional Female Line",
+      "artist": "yasuna",
+      "group": "FD",
+      "type": "line",
+      "stage_count": 2,
+      "needsRefImage": true,
+      "tested": "female",
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-026.webp",
+      "traits": "纤细人物线稿、女性情绪、长线条发丝；线条轻细并保留呼吸感，人物比例偏修长，眉眼与嘴角的小变化承担主要表情；人物姿态松弛自然，服装靠清楚剪影体现时尚感，避免模板化甜美脸。"
+    },
+    {
+      "id": "FD-002",
+      "legacy": "084",
+      "name_en": "Quiet Low-Saturation Japanese Editorial",
+      "artist": "Tatsuro Kiuchi",
+      "group": "FD",
+      "type": "flat",
+      "stage_count": 2,
+      "needsRefImage": true,
+      "tested": "female",
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-002.webp",
+      "traits": "安静平面人物、低饱和、留白、日系现代社论；人物轮廓优先于细节堆砌，脸型、头身比例与手脚形状要形成清楚而独立的视觉语言；配色控制在柔和低刺激色域，用少量点色区分层次，背景保持轻和干净。"
+    },
+    {
+      "id": "FD-009",
+      "legacy": "091",
+      "name_en": "Classic Rounded Manga Character",
+      "artist": "Osamu Tezuka",
+      "group": "FD",
+      "type": "detailed",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-009.webp",
+      "traits": "圆润漫画轮廓、清楚表演、大眼、强动作可读性。"
+    },
+    {
+      "id": "FD-003",
+      "legacy": "085",
+      "name_en": "Minimal Fashion Line Figure",
+      "artist": "Yu Nagaba",
+      "group": "FD",
+      "type": "line",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-003.webp",
+      "traits": "极简黑线、时尚人物、无阴影、大白底；脸部与服装主动做减法，依靠清楚轮廓、眼口和少量关键形状建立人物辨识度；人物姿态松弛自然，服装靠清楚剪影体现时尚感，避免模板化甜美脸。"
+    },
+    {
+      "id": "FD-004",
+      "legacy": "086",
+      "name_en": "Cool Minimal Black-and-White Figure",
+      "artist": "Noritake",
+      "group": "FD",
+      "type": "line/flat",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-004.webp",
+      "traits": "黑白线稿、极简脸、无表情、清冷日常；脸部与服装主动做减法，依靠清楚轮廓、眼口和少量关键形状建立人物辨识度；主要依靠黑白关系和大面积留白塑形，表情集中在眼神、眉形与嘴形变化。"
+    },
+    {
+      "id": "FD-006",
+      "legacy": "088",
+      "name_en": "Airy Transparent Watercolor Figure",
+      "artist": "Chihiro Iwasaki",
+      "group": "FD",
+      "type": "detailed",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-006.webp",
+      "traits": "极轻透明水彩、柔和人物、湿边晕染、大量白纸。"
+    },
+    {
+      "id": "FD-008",
+      "legacy": "090",
+      "name_en": "Folklore Monster Ink Cartoon",
+      "artist": "Shigeru Mizuki",
+      "group": "FD",
+      "type": "detailed",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FD/FD-008.webp",
+      "traits": "朴拙漫画线、民俗怪谈、妖怪造型、黑白纹理。"
+    },
+    {
+      "id": "FA-001",
+      "legacy": "001",
+      "name_en": "Playful Deadpan Doodle",
+      "artist": "Gemma Correll",
+      "group": "FA",
+      "type": "flat",
+      "stage_count": 1,
+      "needsRefImage": false,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FA/FA-001.webp",
+      "traits": "松散黑线、怪萌人物、少量点色、白底、日常吐槽与尴尬幽默；人物轮廓优先于细节堆砌，脸型、头身比例与手脚形状要形成清楚而独立的视觉语言；表情偏冷脸、尴尬或突然夸张，姿态要有明确喜剧节奏，避免统一的可爱微笑。"
+    },
+    {
+      "id": "FA-003",
+      "legacy": "003",
+      "name_en": "Fine-Line Urban Miniature",
+      "artist": "Jean-Jacques Sempé",
+      "group": "FA",
+      "type": "line",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FA/FA-003.webp",
+      "traits": "极细钢笔线、小人物大空间、大量留白、温柔法式都市幽默。"
+    }
   ],
-  style_backups: ["FD-007", "FA-002", "FA-006", "FE-001"],
-  pose_groups: {
-    standing: ["P015", "P018", "P024", "P030"],
-    sitting: ["P002", "P003", "P005", "P048"],
-    daily: ["P012", "P016", "P020", "P026"],
-    props: ["P021", "P027", "P045", "P047"],
-    mood: ["P009", "P017", "P019", "P029"],
+  "style_backups": [
+    "FD-007",
+    "FA-002",
+    "FA-006",
+    "FE-001"
+  ],
+  "pose_groups": {
+    "standing": [
+      {
+        "id": "P015",
+        "name_cn": "站立・单手叉腰",
+        "name_en": "Standing contrapposto, hand on hip",
+        "desc_en": "standing in a relaxed contrapposto pose with her weight on one leg, one hand resting on her hip, the other arm hanging relaxed",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P015_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P018",
+        "name_cn": "站立・双手叉腰",
+        "name_en": "Standing, both hands on hips",
+        "desc_en": "standing straight facing forward with both hands placed firmly on her hips, elbows out, legs straight and slightly apart",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P018_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P024",
+        "name_cn": "站立・单腿后抬",
+        "name_en": "Standing, one leg lifted behind",
+        "desc_en": "standing balanced on one leg, the other leg lifted behind her with the knee bent and foot up",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P024_front.webp",
+        "photo": false
+      },
+      {
+        "id": "P030",
+        "name_cn": "踮脚站立・双臂V字",
+        "name_en": "Standing on tiptoe, arms in V",
+        "desc_en": "standing on tiptoe with both arms raised diagonally upward in a V shape, legs straight",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P030_front.webp",
+        "photo": false
+      }
+    ],
+    "sitting": [
+      {
+        "id": "P002",
+        "name_cn": "单手支撑・双腿前伸",
+        "name_en": "Sitting, one-hand support, legs swept forward",
+        "desc_en": "sitting on the floor with both legs swept together toward the front-left, leaning on one hand placed flat on the floor beside her for support, torso upright",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P002_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P003",
+        "name_cn": "双手后撑・挺胸坐",
+        "name_en": "Sitting, hands behind, chest out",
+        "desc_en": "sitting on the floor with legs extended forward, both hands on the floor behind her supporting her, chest pushed out proudly",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P003_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P005",
+        "name_cn": "单膝竖起・手触发",
+        "name_en": "Sitting, one knee raised, hand in hair",
+        "desc_en": "sitting on the floor with one knee raised and bent, the other leg extended, one hand raised touching her hair",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P005_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P048",
+        "name_cn": "少女坐・手扶颈侧",
+        "name_en": "W-sit, hand at neck",
+        "desc_en": "sitting on the floor in a W-sit with legs folded to both sides, one hand resting at her neck and collarbone",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P048_front.webp",
+        "photo": false
+      }
+    ],
+    "daily": [
+      {
+        "id": "P012",
+        "name_cn": "单膝竖起・托腮",
+        "name_en": "Sitting, one knee up, cheek on hand",
+        "desc_en": "sitting on the floor with one knee raised and bent, her elbow resting on the raised knee and her cheek resting on that hand in a thoughtful pose, the other leg extended",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P012_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P016",
+        "name_cn": "站立・双手撩发",
+        "name_en": "Standing, both hands lifting hair",
+        "desc_en": "standing with both hands raised to her head, fingers running through her hair and lifting it up",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P016_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P020",
+        "name_cn": "站立・单手扶后脑",
+        "name_en": "Standing, one hand behind head",
+        "desc_en": "standing with one hand resting on the back of her head, the other arm relaxed at her side",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P020_front.webp",
+        "photo": false
+      },
+      {
+        "id": "P026",
+        "name_cn": "站立・单臂上举扭腰",
+        "name_en": "Standing, one arm up, hip pushed out",
+        "desc_en": "standing with one arm raised up, her hip pushed out to one side in a playful pose",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P026_front.webp",
+        "photo": false
+      }
+    ],
+    "props": [
+      {
+        "id": "P021",
+        "name_cn": "站立・手扶颈侧与大腿",
+        "name_en": "Standing, hands at neck and thigh",
+        "desc_en": "standing with one hand resting at her neck and collarbone, the other hand resting flat on her thigh",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P021_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P027",
+        "name_cn": "站立・双手扶颈后",
+        "name_en": "Standing, both hands at nape",
+        "desc_en": "standing with both hands raised behind her head, resting on the nape of her neck, elbows out",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P027_front.webp",
+        "photo": false
+      },
+      {
+        "id": "P045",
+        "name_cn": "侧坐・双腿右流",
+        "name_en": "Side sit, legs swept right",
+        "desc_en": "sitting on the floor with both legs swept together to her right side in a side-saddle sit, torso upright and straight",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P045_front.webp",
+        "photo": false
+      },
+      {
+        "id": "P047",
+        "name_cn": "侧坐・单臂上伸",
+        "name_en": "Side sit, one arm stretched up",
+        "desc_en": "sitting on the floor with both legs swept together to one side, one arm stretched straight upward",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P047_front.webp",
+        "photo": false
+      }
+    ],
+    "mood": [
+      {
+        "id": "P009",
+        "name_cn": "右倾・肘撑坐",
+        "name_en": "Sitting leaning right on elbow",
+        "desc_en": "sitting on the floor leaning over to her right side, propped up on her right elbow, legs extended together to her left",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P009_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P017",
+        "name_cn": "站立・回眸",
+        "name_en": "Standing, looking back over shoulder",
+        "desc_en": "standing with her body turned mostly away from the camera, looking back over her shoulder toward the camera",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P017_front.webp",
+        "photo": true
+      },
+      {
+        "id": "P019",
+        "name_cn": "站立・双臂上伸",
+        "name_en": "Standing, arms stretched overhead",
+        "desc_en": "standing with both arms stretched straight up high overhead in a full-body stretch, legs straight",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P019_front.webp",
+        "photo": false
+      },
+      {
+        "id": "P029",
+        "name_cn": "站立・长发飘扬",
+        "name_en": "Standing, hair flowing in the wind",
+        "desc_en": "standing gracefully with her long hair flowing and billowing in the wind, arms relaxed",
+        "image": "https://raw.githubusercontent.com/wquguru/shisei/main/images/line/w900/std_P029_front.webp",
+        "photo": false
+      }
+    ]
   },
-  outfit_slots: [
-    { id: "casual-1", group: "daily casual" }, { id: "casual-2", group: "daily casual" }, { id: "casual-3", group: "daily casual" },
-    { id: "campus-1", group: "campus" }, { id: "campus-2", group: "campus" },
-    { id: "street-1", group: "street" }, { id: "street-2", group: "street" },
-    { id: "formal-1", group: "formal" }, { id: "formal-2", group: "formal" },
-    { id: "traditional-1", group: "traditional" }, { id: "traditional-2", group: "traditional" },
-    { id: "seasonal-1", group: "seasonal" },
+  "outfit_slots": [
+    {
+      "id": "casual-1",
+      "group": "daily casual"
+    },
+    {
+      "id": "casual-2",
+      "group": "daily casual"
+    },
+    {
+      "id": "casual-3",
+      "group": "daily casual"
+    },
+    {
+      "id": "campus-1",
+      "group": "campus"
+    },
+    {
+      "id": "campus-2",
+      "group": "campus"
+    },
+    {
+      "id": "street-1",
+      "group": "street"
+    },
+    {
+      "id": "street-2",
+      "group": "street"
+    },
+    {
+      "id": "formal-1",
+      "group": "formal"
+    },
+    {
+      "id": "formal-2",
+      "group": "formal"
+    },
+    {
+      "id": "traditional-1",
+      "group": "traditional"
+    },
+    {
+      "id": "traditional-2",
+      "group": "traditional"
+    },
+    {
+      "id": "seasonal-1",
+      "group": "seasonal"
+    }
   ],
-  outfit_defaults: [
-    { id: "own-clothes", name_en: "Keep the clothes from my photo" },
-    { id: "style-decides", name_en: "Let the style decide" },
-  ],
+  "outfit_defaults": [
+    {
+      "id": "own-clothes",
+      "name_en": "Keep the clothes from my photo"
+    },
+    {
+      "id": "style-decides",
+      "name_en": "Let the style decide"
+    }
+  ]
 };
-
 const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -358,6 +700,550 @@ async function getBillingBalance(env, user) {
   return { data: { balance, ledger: results || [] }, status: 200 };
 }
 
+// ---- Phase 2 2b: 生成任务 / APIMart / Cron ----
+// 提示词拼装与 packages/shared/prompt-template.js 同源：固定顺序
+// 画风 → 身份 → 姿势 → 服装，确定性模板，零 LLM。
+// 画风/姿势图是公开 URL，直接进 image_urls；身份照片与锚图在 R2 里不公开，
+// 先经 /v1/uploads/images 换 URL 再进 image_urls。
+
+const APIMART_BASE = "https://api.apimart.ai/v1";
+const JOB_TIMEOUT_MS = 15 * 60 * 1000;
+const MAX_CONCURRENT_JOBS = 2;
+const MAX_JOBS_PER_DAY = 50;
+const MAX_POLL_ERRORS = 3;
+const CRON_BATCH = 5;
+const POINTS_GENERATE_STANDARD = 2;
+const POINTS_GENERATE_EXTRA_STAGE = 2;
+const POINTS_GENERATE_HD = 8;
+
+function pointsForJob({ tier, stages }) {
+  if (tier === "hd") return POINTS_GENERATE_HD;
+  return POINTS_GENERATE_STANDARD + (stages > 1 ? POINTS_GENERATE_EXTRA_STAGE : 0);
+}
+
+function findStyle(styleId) {
+  return CATALOG.styles.find((s) => s.id === styleId) || null;
+}
+
+function findPose(poseId) {
+  for (const [group, poses] of Object.entries(CATALOG.pose_groups)) {
+    const p = poses.find((x) => x.id === poseId);
+    if (p) return { group, pose: p };
+  }
+  return null;
+}
+
+function findOutfit(outfitId) {
+  if (!outfitId) return null;
+  const slot = CATALOG.outfit_slots.find((o) => o.id === outfitId);
+  if (slot) return { kind: "slot", id: slot.id, group: slot.group };
+  const def = CATALOG.outfit_defaults.find((o) => o.id === outfitId);
+  if (def) return { kind: "default", id: def.id };
+  return undefined;
+}
+
+// ---- APIMart 客户端（Worker 内直调，密钥只读 env.APIMART_API_KEY） ----
+
+function apimartError(prefix, status, data) {
+  const err = new Error(`${prefix}: ${status} ${JSON.stringify(data).slice(0, 300)}`);
+  err.status = status;
+  return err;
+}
+
+async function apimartUpload(env, bytes, filename, contentType) {
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: contentType }), filename);
+  const resp = await fetch(`${APIMART_BASE}/uploads/images`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.APIMART_API_KEY}` },
+    body: form,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw apimartError("apimart upload failed", resp.status, data);
+  const url = data.url || (data.data && data.data.url);
+  if (!url) throw new Error(`apimart upload returned no url: ${JSON.stringify(data).slice(0, 300)}`);
+  return url;
+}
+
+async function apimartSubmit(env, payload) {
+  const resp = await fetch(`${APIMART_BASE}/images/generations`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.APIMART_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw apimartError("apimart submit failed", resp.status, data);
+  const d = data.data;
+  const taskId =
+    (Array.isArray(d) && d[0] && (d[0].task_id || d[0].id)) ||
+    (d && (d.task_id || d.id)) ||
+    data.task_id ||
+    data.id;
+  if (!taskId) throw new Error(`apimart submit returned no task_id: ${JSON.stringify(data).slice(0, 300)}`);
+  return taskId;
+}
+
+async function apimartTask(env, taskId) {
+  const resp = await fetch(`${APIMART_BASE}/tasks/${taskId}`, {
+    headers: { Authorization: `Bearer ${env.APIMART_API_KEY}` },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw apimartError("apimart task lookup failed", resp.status, data);
+  return data.data && typeof data.data === "object" ? data.data : data;
+}
+
+function apimartResultUrl(task) {
+  const images = task.result && task.result.images;
+  if (!images || !images.length) return null;
+  const first = images[0];
+  const u = first && first.url;
+  if (Array.isArray(u)) return u[0] || null;
+  return u || null;
+}
+
+// ---- 确定性提示词拼装（与 prompt-template.js 同款配方） ----
+
+function rangeLabel(nos) {
+  if (nos.length === 1) return `Image ${nos[0]}`;
+  return `Images ${nos[0]}-${nos[nos.length - 1]}`;
+}
+
+// stage: 1 = 两段型的第一段（flare 出身份锚图）；2 = 两段型的第二段；0 = 一段型。
+// identity: 已换好 URL 的身份图列表 [{ slot, url }]；stage 2 时只含一张锚图。
+function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier }) {
+  const isStage1 = stage === 1 && style.stage_count > 1;
+  const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
+  const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
+  const resolution = tier === "hd" ? "2k" : "1k";
+
+  const image_urls = [];
+  let styleNo = 0;
+  if (style.needsRefImage) {
+    image_urls.push(style.refImage);
+    styleNo = image_urls.length;
+  }
+  const styleRef = style.needsRefImage ? `Image ${styleNo}` : "the TARGET STYLE described above";
+  const identityNos = identity.map((_, i) => image_urls.length + i + 1);
+  for (const item of identity) image_urls.push(item.url);
+  let poseNo = 0;
+  if (pose) {
+    image_urls.push(pose.image);
+    poseNo = image_urls.length;
+  }
+
+  const lines = [];
+  if (style.needsRefImage) {
+    lines.push(`${styleRef} = TARGET STYLE only (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits} Do not copy ${styleRef}'s subject, hairstyle, clothing, hand pose or composition — only its drawing language.`);
+  } else {
+    lines.push(`TARGET STYLE (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits}`);
+  }
+
+  const fullBody = !!pose || framing === "full";
+  if (isStage1) {
+    const slots = identity.map((x) => x.slot).join(", ");
+    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Draw this person as a hand-drawn character illustration in the ${style.id} style. Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
+    lines.push("Upper-body portrait.");
+  } else if (stage === 2) {
+    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): the stage-1 portrait of the same person. Do not copy ${rangeLabel(identityNos)}'s rendering or composition.`);
+    if (pose) {
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+    }
+    lines.push(`Redraw the person from ${rangeLabel(identityNos)} completely in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY in this redraw.${fullBody ? (pose ? " Draw them full body in that exact pose, in the style of " + styleRef + "." : " Draw them full body, in the style of " + styleRef + ".") : " Draw them as an upper-body portrait, in the style of " + styleRef + "."}`);
+  } else {
+    const slots = identity.map((x) => x.slot).join(", ");
+    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
+    if (pose) {
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+    }
+    lines.push(`Draw the person from ${rangeLabel(identityNos)}${fullBody ? (pose ? " full body in that exact pose" : " full body") : " as an upper-body portrait"} in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY.`);
+  }
+
+  if (outfit && outfit.kind === "slot") {
+    lines.push(`Outfit: the person wears a ${outfit.group} outfit.`);
+  } else if (outfit && outfit.id === "own-clothes") {
+    lines.push("Outfit: keep the clothes from the reference photos.");
+  }
+  lines.push("No text, no watermark.");
+  return { model, prompt: lines.join("\n"), image_urls, size: "3:4", resolution, quality, n: 1, output_format: "png" };
+}
+
+// ---- 生成任务接口 ----
+
+function publicJob(row, output) {
+  const job = {
+    id: row.id,
+    character_id: row.character_id,
+    style_id: row.style_id,
+    pose_id: row.pose_id,
+    outfit_id: row.outfit_id,
+    tier: row.tier,
+    framing: row.framing || null,
+    stage: row.stage,
+    stage_count: row.stage_count,
+    status: row.status,
+    points_cost: row.points_cost,
+    error: row.error || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    finished_at: row.finished_at || null,
+  };
+  if (output) job.output = { r2_key: output.r2_key, file_url: `/api/files/${output.r2_key}` };
+  return job;
+}
+
+async function createJob(request, env, user) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const characterId = String(body.character_id || "");
+  const styleId = String(body.style_id || "");
+  const poseId = body.pose_id ? String(body.pose_id) : null;
+  const outfitId = body.outfit_id ? String(body.outfit_id) : null;
+  const tier = body.tier ? String(body.tier) : "standard";
+  const framing = body.framing ? String(body.framing) : null;
+  if (!characterId || !styleId) return { data: { error: "invalid_input" }, status: 400 };
+  if (tier !== "standard" && tier !== "hd") return { data: { error: "invalid_tier" }, status: 400 };
+  if (framing && framing !== "upper" && framing !== "full") return { data: { error: "invalid_framing" }, status: 400 };
+
+  const style = findStyle(styleId);
+  if (!style) return { data: { error: "invalid_style" }, status: 400 };
+  let pose = null;
+  if (poseId) {
+    const found = findPose(poseId);
+    if (!found) return { data: { error: "invalid_pose" }, status: 400 };
+    pose = found.pose;
+  }
+  let outfit = null;
+  if (outfitId) {
+    outfit = findOutfit(outfitId);
+    if (outfit === undefined) return { data: { error: "invalid_outfit" }, status: 400 };
+  }
+
+  const character = await getOwnCharacter(env, user, characterId);
+  if (!character) return { data: { error: "not_found" }, status: 404 };
+  const { results: photoRows } = await env.DB.prepare(
+    `SELECT slot, r2_key FROM photos WHERE character_id = ?`
+  ).bind(characterId).all();
+  const slots = {};
+  for (const r of photoRows || []) slots[r.slot] = r.r2_key;
+  if (!slots.front || !slots.side) return { data: { error: "character_incomplete" }, status: 400 };
+
+  const cost = pointsForJob({ tier, stages: style.stage_count });
+  const balance = await getBalance(env, user.id);
+  if (balance < cost) return { data: { error: "insufficient_points", balance, required: cost }, status: 402 };
+
+  const conc = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND status IN ('queued','running')`
+  ).bind(user.id).first();
+  if (conc && conc.n >= MAX_CONCURRENT_JOBS) {
+    return { data: { error: "too_many_jobs", limit: MAX_CONCURRENT_JOBS }, status: 429 };
+  }
+  const dayStart = new Date();
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const day = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM jobs WHERE user_id = ? AND created_at >= ?`
+  ).bind(user.id, dayStart.getTime()).first();
+  if (day && day.n >= MAX_JOBS_PER_DAY) {
+    return { data: { error: "daily_limit", limit: MAX_JOBS_PER_DAY }, status: 429 };
+  }
+
+  const effectiveFraming = framing || (pose ? "full" : "upper");
+  const jobId = newId();
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`
+    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, `style-${styleId}-v0`, t, t),
+    env.DB.prepare(
+      `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+       VALUES (?, ?, ?, 'generate', ?, NULL, ?, ?)`
+    ).bind(newId(), user.id, -cost, jobId, balance - cost, t),
+  ]);
+  return {
+    data: {
+      job: {
+        id: jobId, character_id: characterId, style_id: styleId, pose_id: poseId, outfit_id: outfitId,
+        tier, framing: effectiveFraming, stage: 1, stage_count: style.stage_count, status: "queued",
+        points_cost: cost, error: null, created_at: t, updated_at: t, finished_at: null,
+      },
+      balance: balance - cost,
+    },
+    status: 201,
+  };
+}
+
+async function listJobs(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT j.*, o.r2_key AS output_key FROM jobs j LEFT JOIN outputs o ON o.job_id = j.id
+     WHERE j.user_id = ? ORDER BY j.created_at DESC, j.rowid DESC LIMIT 50`
+  ).bind(user.id).all();
+  return {
+    data: { jobs: (results || []).map((r) => publicJob(r, r.output_key ? { r2_key: r.output_key } : null)) },
+    status: 200,
+  };
+}
+
+async function getJob(env, user, jobId) {
+  const row = await env.DB.prepare(
+    `SELECT * FROM jobs WHERE id = ? AND user_id = ?`
+  ).bind(jobId, user.id).first();
+  if (!row) return { data: { error: "not_found" }, status: 404 };
+  const out = await env.DB.prepare(
+    `SELECT r2_key FROM outputs WHERE job_id = ?`
+  ).bind(jobId).first();
+  return { data: { job: publicJob(row, out) }, status: 200 };
+}
+
+async function listOutputs(env, user) {
+  const { results } = await env.DB.prepare(
+    `SELECT o.id AS id, o.job_id AS job_id, o.r2_key AS r2_key, o.created_at AS created_at,
+            j.style_id AS style_id, j.character_id AS character_id
+       FROM outputs o JOIN jobs j ON j.id = o.job_id
+      WHERE j.user_id = ? ORDER BY o.created_at DESC, o.rowid DESC LIMIT 50`
+  ).bind(user.id).all();
+  return {
+    data: {
+      outputs: (results || []).map((r) => {
+        const s = findStyle(r.style_id);
+        return {
+          id: r.id, job_id: r.job_id, character_id: r.character_id,
+          style_id: r.style_id, style_name: s ? s.name_en : r.style_id,
+          r2_key: r.r2_key, file_url: `/api/files/${r.r2_key}`, created_at: r.created_at,
+        };
+      }),
+    },
+    status: 200,
+  };
+}
+
+async function getFile(env, user, key) {
+  const prefix = `users/${user.id}/`;
+  if (!key || !key.startsWith(prefix)) return { data: { error: "forbidden" }, status: 403 };
+  const obj = await env.BUCKET.get(key);
+  if (!obj) return { data: { error: "not_found" }, status: 404 };
+  return {
+    raw: obj.body,
+    status: 200,
+    headers: {
+      "content-type": (obj.httpMetadata && obj.httpMetadata.contentType) || "image/png",
+      "cache-control": "private, max-age=3600",
+    },
+  };
+}
+
+// ---- Cron：提交 queued → 轮询 running → 回图转存 R2 ----
+
+async function failJob(env, job, reason) {
+  const t = now();
+  const balance = await getBalance(env, job.user_id);
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE jobs SET status = 'failed', error = ?, finished_at = ?, updated_at = ? WHERE id = ?`
+    ).bind(String(reason).slice(0, 500), t, t, job.id),
+    env.DB.prepare(
+      `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+       VALUES (?, ?, ?, 'refund', ?, NULL, ?, ?)`
+    ).bind(newId(), job.user_id, job.points_cost, job.id, balance + job.points_cost, t),
+  ]);
+  console.log(`job ${job.id} failed: ${reason}; refunded ${job.points_cost} points`);
+}
+
+async function uploadR2ImageToApimart(env, r2Key) {
+  const obj = await env.BUCKET.get(r2Key);
+  if (!obj) throw new Error(`r2 object missing: ${r2Key}`);
+  const bytes = await obj.arrayBuffer();
+  const contentType = (obj.httpMetadata && obj.httpMetadata.contentType) || "image/png";
+  const filename = r2Key.split("/").pop() || "image.png";
+  return apimartUpload(env, bytes, filename, contentType);
+}
+
+async function submitOneJob(env, job) {
+  if (now() - job.created_at > JOB_TIMEOUT_MS) {
+    await failJob(env, job, "submit timeout: job stayed queued over 15 minutes");
+    return;
+  }
+  const character = await env.DB.prepare(
+    `SELECT * FROM characters WHERE id = ? AND user_id = ? AND deleted_at IS NULL`
+  ).bind(job.character_id, job.user_id).first();
+  if (!character) {
+    await failJob(env, job, "character deleted");
+    return;
+  }
+  const style = findStyle(job.style_id);
+  if (!style) {
+    await failJob(env, job, `unknown style ${job.style_id}`);
+    return;
+  }
+  const pose = job.pose_id ? (findPose(job.pose_id) || {}).pose : null;
+  const outfit = findOutfit(job.outfit_id);
+
+  const { results: photoRows } = await env.DB.prepare(
+    `SELECT slot, r2_key FROM photos WHERE character_id = ?`
+  ).bind(job.character_id).all();
+  const slots = {};
+  for (const r of photoRows || []) slots[r.slot] = r.r2_key;
+  if (!slots.front || !slots.side) {
+    await failJob(env, job, "character photos missing");
+    return;
+  }
+
+  let call;
+  try {
+    if (job.stage_count > 1 && job.stage === 1) {
+      // 第一段：flare 快出身份锚图（上半身人像，不带姿势）
+      const identity = [];
+      for (const slot of ["front", "side", "full"]) {
+        if (slots[slot]) identity.push({ slot, url: await uploadR2ImageToApimart(env, slots[slot]) });
+      }
+      call = buildGenerationCall({
+        style, stage: 1, identity, pose: null, outfit: null,
+        framing: "upper", tier: job.tier,
+      });
+    } else {
+      // 一段型，或两段型的第二段：sunburst 精修
+      const identity = [];
+      if (job.stage_count > 1 && job.stage_ref) {
+        identity.push({ slot: "anchor", url: await uploadR2ImageToApimart(env, job.stage_ref) });
+      } else {
+        for (const slot of ["front", "side", "full"]) {
+          if (slots[slot]) identity.push({ slot, url: await uploadR2ImageToApimart(env, slots[slot]) });
+        }
+      }
+      call = buildGenerationCall({
+        style, stage: job.stage_count > 1 ? 2 : 0, identity, pose, outfit,
+        framing: job.framing || (pose ? "full" : "upper"), tier: job.tier,
+      });
+    }
+    const taskId = await apimartSubmit(env, call);
+    await env.DB.prepare(
+      `UPDATE jobs SET status = 'running', apimart_task_id = ?, updated_at = ? WHERE id = ?`
+    ).bind(taskId, now(), job.id).run();
+    console.log(`job ${job.id} stage ${job.stage} submitted: task ${taskId} (${call.model}, ${call.quality}, ${call.resolution})`);
+  } catch (e) {
+    const status = e && e.status;
+    if (status && status < 500) {
+      // 4xx 是确定性失败（坏提示词/坏图/余额问题），直接判 failed + 退款
+      await failJob(env, job, e.message);
+    } else {
+      // 网络抖动/5xx：留在 queued，下个 Cron 周期重试；15 分钟提交超时兜底
+      await env.DB.prepare(
+        `UPDATE jobs SET error = ?, updated_at = ? WHERE id = ?`
+      ).bind(String(e.message || e).slice(0, 500), now(), job.id).run();
+      console.log(`job ${job.id} submit retryable error: ${e.message}`);
+    }
+  }
+}
+
+async function handleCompletion(env, job, task) {
+  const resultUrl = apimartResultUrl(task);
+  if (!resultUrl) {
+    await failJob(env, job, "apimart completed but returned no image url");
+    return;
+  }
+  let bytes;
+  try {
+    const resp = await fetch(resultUrl);
+    if (!resp.ok) throw new Error(`result download failed: ${resp.status}`);
+    bytes = await resp.arrayBuffer();
+  } catch (e) {
+    // 结果图暂时下不到：记一次轮询异常，下个周期重试（3 次后判 failed）
+    await recordPollError(env, job, e.message);
+    return;
+  }
+  if (task.cost !== undefined) console.log(`job ${job.id} stage ${job.stage} apimart cost: ${task.cost}`);
+
+  if (job.stage < job.stage_count) {
+    // 第一段完成：存为身份锚图，任务回 queued 等第二段提交
+    const anchorKey = `users/${job.user_id}/characters/${job.character_id}/anchor.png`;
+    await env.BUCKET.put(anchorKey, bytes, { httpMetadata: { contentType: "image/png" } });
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE characters SET anchor_key = ? WHERE id = ?`).bind(anchorKey, job.character_id),
+      env.DB.prepare(
+        `UPDATE jobs SET stage = 2, stage_ref = ?, apimart_task_id = NULL, status = 'queued', updated_at = ? WHERE id = ?`
+      ).bind(anchorKey, now(), job.id),
+    ]);
+    console.log(`job ${job.id} stage 1 done, anchor saved, queued for stage 2`);
+    return;
+  }
+
+  const outKey = `users/${job.user_id}/outputs/${job.id}.png`;
+  await env.BUCKET.put(outKey, bytes, { httpMetadata: { contentType: "image/png" } });
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO outputs (id, job_id, r2_key, created_at) VALUES (?, ?, ?, ?)`
+    ).bind(newId(), job.id, outKey, t),
+    env.DB.prepare(
+      `UPDATE jobs SET status = 'done', finished_at = ?, updated_at = ? WHERE id = ?`
+    ).bind(t, t, job.id),
+  ]);
+  console.log(`job ${job.id} done, output ${outKey}`);
+}
+
+async function recordPollError(env, job, message) {
+  const row = await env.DB.prepare(
+    `SELECT poll_errors FROM jobs WHERE id = ?`
+  ).bind(job.id).first();
+  const errors = (row ? row.poll_errors || 0 : 0) + 1;
+  if (errors >= MAX_POLL_ERRORS) {
+    await failJob(env, job, `poll failed ${errors} times: ${String(message).slice(0, 200)}`);
+    return;
+  }
+  await env.DB.prepare(
+    `UPDATE jobs SET poll_errors = ?, error = ? WHERE id = ?`
+  ).bind(errors, String(message).slice(0, 500), job.id).run();
+}
+
+async function pollRunningJobs(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM jobs WHERE status = 'running' ORDER BY updated_at ASC LIMIT ${CRON_BATCH}`
+  ).all();
+  for (const job of results || []) {
+    try {
+      if (!job.apimart_task_id) {
+        await failJob(env, job, "running job has no apimart task id");
+        continue;
+      }
+      const task = await apimartTask(env, job.apimart_task_id);
+      const status = task.status;
+      if (status === "completed") {
+        await handleCompletion(env, job, task);
+      } else if (status === "failed") {
+        const reason = task.error ? JSON.stringify(task.error).slice(0, 300) : "apimart reported failure";
+        await failJob(env, job, reason);
+      } else if (now() - job.updated_at > JOB_TIMEOUT_MS) {
+        await failJob(env, job, "timeout: running over 15 minutes");
+      }
+      // 其他状态（排队中/生成中）且未超时：不动，下个周期再查
+    } catch (e) {
+      console.log(`job ${job.id} poll error: ${e.message}`);
+      await recordPollError(env, job, e.message);
+    }
+  }
+}
+
+async function submitQueuedJobs(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT ${CRON_BATCH}`
+  ).all();
+  for (const job of results || []) {
+    try {
+      await submitOneJob(env, job);
+    } catch (e) {
+      console.log(`job ${job.id} submit crashed: ${e.message}`);
+    }
+  }
+}
+
+async function runCron(env) {
+  if (!env.APIMART_API_KEY) {
+    console.log("cron: APIMART_API_KEY not configured, skipping");
+    return;
+  }
+  await submitQueuedJobs(env);
+  await pollRunningJobs(env);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -394,6 +1280,8 @@ export default {
     const needsAuth =
       path.startsWith("/api/characters") ||
       path.startsWith("/api/jobs") ||
+      path.startsWith("/api/outputs") ||
+      path.startsWith("/api/files/") ||
       path.startsWith("/api/billing/") ||
       path === "/api/catalog" ||
       path === "/api/stripe/webhook";
@@ -428,20 +1316,44 @@ export default {
         }
         return reply({ error: "not_found" }, 404);
       }
-      if (path.startsWith("/api/jobs")) return reply({ error: "not_implemented", phase: 2 }, 501);
+      // Phase 2 2b：取图（流式返回，不走 JSON）
+      if (path.startsWith("/api/files/")) {
+        const key = decodeURIComponent(path.slice("/api/files/".length));
+        const r = await getFile(env, user, key);
+        if (r.raw) {
+          return new Response(r.raw, { status: r.status, headers: { ...cors, ...(r.headers || {}) } });
+        }
+        return reply(r.data, r.status);
+      }
+      // Phase 2 2b：生成任务
+      if (parts[1] === "api" && parts[2] === "jobs") {
+        if (parts.length === 3 && request.method === "POST") {
+          const r = await createJob(request, env, user);
+          return reply(r.data, r.status);
+        }
+        if (parts.length === 3 && request.method === "GET") {
+          const r = await listJobs(env, user);
+          return reply(r.data, r.status);
+        }
+        if (parts.length === 4 && request.method === "GET") {
+          const r = await getJob(env, user, parts[3]);
+          return reply(r.data, r.status);
+        }
+        return reply({ error: "not_found" }, 404);
+      }
+      if (path === "/api/outputs" && request.method === "GET") {
+        const r = await listOutputs(env, user);
+        return reply(r.data, r.status);
+      }
       if (path.startsWith("/api/billing/")) return reply({ error: "not_implemented", phase: 3 }, 501);
     }
 
     return reply({ error: "not_found" }, 404);
   },
 
-  // Cron（每分钟）：扫 D1 中 status=running 的任务 → 查 APIMart → 完成则转存 R2 + 更新状态 + Resend 发完成邮件
+  // Cron（每分钟）：提交 queued 任务 → 轮询 running 任务 → 回图转存 R2 + 更新状态。
+  // 未配 APIMART_API_KEY 时静默跳过（不扣费、不退款、不改任务状态）。
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(pollApimartJobs(env));
+    ctx.waitUntil(runCron(env));
   },
 };
-
-async function pollApimartJobs(env) {
-  if (!env.DB || !env.APIMART_API_KEY) return; // 未接线时静默跳过
-  // TODO Phase 2：实现轮询与回图转存
-}
