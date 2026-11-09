@@ -24,46 +24,31 @@
   }
 })();
 
-// DrawVox dashboard — design prototype with mock data.
-// Catalog + pricing mirror packages/shared (catalog.js / points.js); wire to the API in Phase 2.
+// DrawVox dashboard.
+// Overview + Create wired to the live API (Phase 2 2c). Characters wired live in 2a.
+// Gallery/Credits/Settings still use placeholder content (Phase 3), except the
+// gallery grid, which is fed by the same live outputs list as Overview.
+// Catalog comes from GET /api/catalog; styles carry stage_count (never "stages").
 
-const STYLES = [
-  { id: "s092", name: "Big-Head Deadpan Hand-Drawn", type: "detailed", stages: 1 },
-  { id: "s108", name: "Fine-Line Emotional Sketch", type: "line", stages: 2 },
-  { id: "s084", name: "Quiet Low-Saturation Editorial", type: "flat", stages: 2 },
-  { id: "s091", name: "Classic Rounded Manga", type: "detailed", stages: 1 },
-  { id: "s085", name: "Minimal Fashion Line Figure", type: "line", stages: 1 },
-  { id: "s086", name: "Cool Monochrome Minimal Figure", type: "line", stages: 1 },
-  { id: "s088", name: "Airy Watercolor Figure", type: "detailed", stages: 1 },
-  { id: "s090", name: "Folklore Ink Cartoon", type: "detailed", stages: 1 },
-  { id: "s001", name: "Silly Daily Doodle", type: "flat", stages: 1 },
-  { id: "s003", name: "Fine-Line Urban Vignette", type: "line", stages: 1 },
-];
-
-const POSE_GROUPS = {
-  Standing: ["Front stand", "Three-quarter stand", "Hands in pockets", "Walking"],
-  Sitting: ["Chair sit", "Floor side-sit", "Steps sit", "Cross-legged sit"],
-  Everyday: ["Wave hello", "Thumbs up", "Arms crossed", "Chin rest"],
-  "With props": ["Holding coffee", "Holding a book", "Headphones on", "Phone selfie angle"],
-  Mood: ["Looking back", "Stretching", "Leaning on wall", "Wind in hair, gazing away"],
-};
-
-const OUTFITS = [
-  "Keep my clothes", "Let the style decide",
-  "Casual 1", "Casual 2", "Casual 3", "Campus 1", "Campus 2",
-  "Street 1", "Street 2", "Formal 1", "Formal 2",
-  "Traditional 1", "Traditional 2", "Seasonal 1",
-];
-
-// Characters — live data (Phase 2 2a). Loaded from GET /api/characters on init.
 const API_BASE = "https://api.drawvox.com";
-let characters = [];
 async function api(path, opts = {}) {
   const r = await fetch(`${API_BASE}${path}`, { credentials: "include", ...opts });
   let data = null;
   try { data = await r.json(); } catch { /* non-JSON body */ }
   return { ok: r.ok, status: r.status, data };
 }
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = (s) => document.querySelector(s);
+
+/* ---------- live data ---------- */
+let characters = [];
+let catalog = null;   // { styles, style_backups, pose_groups, outfit_slots, outfit_defaults }
+let balance = null;   // number once loaded
+let jobs = [];
+let outputs = [];
+let catalogError = false;
+
 async function loadCharacters() {
   const { ok, data } = await api("/api/characters");
   characters = ok && data && Array.isArray(data.characters) ? data.characters : [];
@@ -72,29 +57,84 @@ async function loadCharacters() {
   }
 }
 const selectedCharacter = () => characters.find((c) => c.id === state.characterId) || null;
-const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // draft — pending billing calibration
+async function loadCatalog() {
+  const { ok, data } = await api("/api/catalog");
+  if (ok && data && Array.isArray(data.styles)) {
+    catalog = data;
+    if (!catalog.styles.find((s) => s.id === state.styleId)) state.styleId = catalog.styles[0].id;
+    const firstGroup = Object.values(catalog.pose_groups || {})[0] || [];
+    if (!findPose(state.poseId) && firstGroup.length) state.poseId = firstGroup[0].id;
+  } else {
+    catalogError = true;
+  }
+}
+
+async function loadBalance() {
+  const { ok, data } = await api("/api/billing/balance");
+  if (ok && data && typeof data.balance === "number") balance = data.balance;
+}
+
+async function loadJobsOutputs() {
+  const [jr, or] = await Promise.all([api("/api/jobs"), api("/api/outputs")]);
+  if (jr.ok && jr.data && Array.isArray(jr.data.jobs)) jobs = jr.data.jobs;
+  if (or.ok && or.data && Array.isArray(or.data.outputs)) outputs = or.data.outputs;
+}
+
+/* ---------- catalog lookups ---------- */
+const findStyle = (id) => (catalog && catalog.styles.find((s) => s.id === id)) || null;
+function findPose(id) {
+  if (!catalog || !id) return null;
+  for (const [group, poses] of Object.entries(catalog.pose_groups || {})) {
+    const p = poses.find((x) => x.id === id);
+    if (p) return { pose: p, group };
+  }
+  return null;
+}
+const POSE_GROUP_LABELS = { standing: "Standing", sitting: "Sitting", daily: "Everyday", props: "With props", mood: "Mood" };
+function outfitLabel(id) {
+  if (id === "own-clothes") return "Keep my clothes";
+  if (id === "style-decides") return "Let the style decide";
+  const parts = String(id).split("-");
+  return parts.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+const typeClass = (t) => (t === "detailed" ? "t-detail" : t === "line" ? "t-line" : "t-flat");
+const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // MVP plan §5 / packages/shared/points.js
 
 const state = {
   characterId: null,
-  style: STYLES[0],
-  pose: "Front stand",
-  outfit: "Keep my clothes",
-  framing: "bust",
+  styleId: null,
+  poseId: null,
+  outfitId: "own-clothes",
+  framing: "bust", // UI value; sent to the API as "upper"
   tier: "standard",
 };
+const selectedStyle = () => findStyle(state.styleId);
+const selectedPose = () => { const f = findPose(state.poseId); return f ? f.pose : null; };
 
-const typeClass = (t) => (t === "detailed" ? "t-detail" : t === "line" ? "t-line" : "t-flat");
-const $ = (s) => document.querySelector(s);
+/* ---------- time ---------- */
+function timeAgo(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 10) return "just now";
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = new Date(ts);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 /* ---------- view switching ---------- */
 const TITLES = { overview: "Overview", create: "Create", characters: "My Characters", gallery: "My Gallery", credits: "Credits & Plan", settings: "Settings" };
+let currentView = "overview";
 function goto(view) {
+  currentView = view;
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
   $("#viewTitle").textContent = TITLES[view];
   window.scrollTo({ top: 0 });
+  if (view === "overview") renderOverview();
 }
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => goto(n.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
@@ -219,33 +259,45 @@ function bindNewCharacterForm() {
   });
 }
 
-/* ---------- styles / poses / outfits ---------- */
+/* ---------- styles / poses / outfits (live catalog, Phase 2 2c) ---------- */
 function renderStyles() {
-  $("#styleGrid").innerHTML = STYLES.map((s) => `
-    <button class="style-tile ${state.style.id === s.id ? "active" : ""}" data-style="${s.id}">
-      <div class="art ${typeClass(s.type)}">${s.id.slice(1)}</div>
-      <div class="s-meta"><b>${s.name}</b>
-        <span class="tag">${s.type}</span>${s.stages > 1 ? '<span class="tag stages">two-stage</span>' : ""}
+  if (!catalog) {
+    $("#styleGrid").innerHTML = catalogError
+      ? `<p class="muted">Couldn't load the style catalog — please refresh the page.</p>` : "";
+    return;
+  }
+  $("#styleGrid").innerHTML = catalog.styles.map((s) => `
+    <button class="style-tile ${state.styleId === s.id ? "active" : ""}" data-style="${s.id}">
+      <div class="art ${typeClass(s.type)}">${escapeHtml(s.id)}${s.refImage
+        ? `<img src="${escapeHtml(s.refImage)}" alt="" loading="lazy" onerror="this.remove()">`
+        : ""}</div>
+      <div class="s-meta"><b>${escapeHtml(s.name_en)}</b>
+        <span class="tag">${escapeHtml(s.type)}</span>${s.stage_count > 1 ? '<span class="tag stages">two-stage</span>' : ""}
       </div>
     </button>`).join("");
   document.querySelectorAll("[data-style]").forEach((b) =>
-    b.addEventListener("click", () => { state.style = STYLES.find((s) => s.id === b.dataset.style); renderStyles(); renderSummary(); }));
+    b.addEventListener("click", () => { state.styleId = b.dataset.style; renderStyles(); renderSummary(); }));
 }
 
 function renderPoses() {
-  $("#poseGroups").innerHTML = Object.entries(POSE_GROUPS).map(([group, poses]) => `
-    <div class="pose-group"><div class="g-name">${group}</div>
-      <div class="chip-row">${poses.map((p) => `<button class="chip ${state.pose === p ? "active" : ""}" data-pose="${p}">${p}</button>`).join("")}</div>
+  if (!catalog) { $("#poseGroups").innerHTML = ""; return; }
+  $("#poseGroups").innerHTML = Object.entries(catalog.pose_groups || {}).map(([group, poses]) => `
+    <div class="pose-group"><div class="g-name">${escapeHtml(POSE_GROUP_LABELS[group] || group)}</div>
+      <div class="chip-row">${poses.map((p) => `<button class="chip pose-chip ${state.poseId === p.id ? "active" : ""}" data-pose="${p.id}" title="${escapeHtml(p.desc_en || "")}">${p.image
+        ? `<img class="pose-thumb" src="${escapeHtml(p.image)}" alt="" loading="lazy" onerror="this.remove()">`
+        : ""}<span>${escapeHtml(p.name_en)}</span></button>`).join("")}</div>
     </div>`).join("");
   document.querySelectorAll("[data-pose]").forEach((b) =>
-    b.addEventListener("click", () => { state.pose = b.dataset.pose; renderPoses(); renderSummary(); }));
+    b.addEventListener("click", () => { state.poseId = b.dataset.pose; renderPoses(); renderSummary(); }));
 }
 
 function renderOutfits() {
-  $("#outfitChips").innerHTML = OUTFITS.map((o) =>
-    `<button class="chip ${state.outfit === o ? "active" : ""}" data-outfit="${o}">${o}</button>`).join("");
+  if (!catalog) { $("#outfitChips").innerHTML = ""; return; }
+  const all = [...(catalog.outfit_defaults || []), ...(catalog.outfit_slots || [])];
+  $("#outfitChips").innerHTML = all.map((o) =>
+    `<button class="chip ${state.outfitId === o.id ? "active" : ""}" data-outfit="${o.id}">${escapeHtml(o.name_en || outfitLabel(o.id))}</button>`).join("");
   document.querySelectorAll("[data-outfit]").forEach((b) =>
-    b.addEventListener("click", () => { state.outfit = b.dataset.outfit; renderOutfits(); renderSummary(); }));
+    b.addEventListener("click", () => { state.outfitId = b.dataset.outfit; renderOutfits(); renderSummary(); }));
 }
 
 /* ---------- framing / tier segmented ---------- */
@@ -261,47 +313,155 @@ function bindSegmented(id, key) {
 
 /* ---------- summary + points ---------- */
 function cost() {
+  const style = selectedStyle();
   if (state.tier === "hd") return { total: POINTS.hd, note: "HD final · sunburst quality · 1 generation call" };
-  const total = POINTS.standard + (state.style.stages > 1 ? POINTS.extraStage : 0);
-  return { total, note: state.style.stages > 1 ? "Two-stage style · 2 generation calls" : "One-stage style · 1 generation call" };
+  const stages = style ? style.stage_count : 1;
+  const total = POINTS.standard + (stages > 1 ? POINTS.extraStage : 0);
+  return { total, note: stages > 1 ? "Two-stage style · 2 generation calls" : "One-stage style · 1 generation call" };
 }
 function renderSummary() {
   const sel = selectedCharacter();
+  const style = selectedStyle();
+  const pose = selectedPose();
   $("#sumCharacter").textContent = sel ? sel.name : "—";
-  $("#sumStyle").textContent = state.style.name;
-  $("#sumPose").textContent = state.pose;
-  $("#sumOutfit").textContent = state.outfit;
+  $("#sumStyle").textContent = style ? style.name_en : "—";
+  $("#sumPose").textContent = pose ? pose.name_en : "—";
+  $("#sumOutfit").textContent = outfitLabel(state.outfitId);
   $("#sumFraming").textContent = state.framing === "bust" ? "Bust / upper body" : "Full body";
   $("#sumTier").textContent = state.tier === "hd" ? "HD final" : "Standard";
   const c = cost();
   $("#sumCost").textContent = c.total;
   $("#sumNote").textContent = c.note;
+
+  // submit gating: character present + complete, catalog loaded, balance covers cost
+  const btn = $("#generateBtn");
+  const msg = $("#createMsg");
+  let why = "";
+  if (!catalog) why = "Loading the catalog…";
+  else if (!sel) why = "Create a character first — generation needs one.";
+  else if (!sel.slots || !sel.slots.front || !sel.slots.side) why = `Character "${sel.name}" needs front and side photos first.`;
+  else if (balance === null) why = "Checking your balance…";
+  else if (balance < c.total) why = `Not enough credits — this costs ${c.total}, you have ${balance}.`;
+  btn.disabled = !!why;
+  if (msg && !btn.dataset.busy) msg.textContent = why;
 }
 
-/* ---------- outputs (mock) ---------- */
-const OUTPUTS = [
-  { style: STYLES[0], pose: "Front stand", when: "2h ago" },
-  { style: STYLES[2], pose: "Leaning on wall", when: "3h ago" },
-  { style: STYLES[7], pose: "Holding coffee", when: "Yesterday" },
-  { style: STYLES[1], pose: "Chin rest", when: "Yesterday" },
-  { style: STYLES[8], pose: "Wave hello", when: "Nov 5" },
-  { style: STYLES[3], pose: "Walking", when: "Nov 5" },
-];
+/* ---------- overview (live, Phase 2 2c) ---------- */
+const activeJobs = () => jobs.filter((j) => j.status === "queued" || j.status === "running");
+function renderOverview() {
+  // stats
+  $("#statBalance").textContent = balance === null ? "—" : balance;
+  $("#statChars").textContent = characters.length;
+  $("#statImages").textContent = outputs.length;
+  $("#statJobs").textContent = activeJobs().length;
+  $("#creditsPill").textContent = `● ${balance === null ? "—" : balance} credits`;
+  $("#planNote").textContent = balance === null ? "— credits left" : `${balance} credits left`;
+  $("#planBar").style.width = `${Math.min(100, Math.max(0, (balance === null ? 0 : balance) / 30 * 100))}%`;
+
+  // active job card
+  const active = [...jobs].sort((a, b) => b.created_at - a.created_at).find((j) => j.status === "queued" || j.status === "running");
+  const badge = $("#liveBadge");
+  if (active) {
+    if (badge) badge.style.display = "";
+    const style = findStyle(active.style_id);
+    const ch = characters.find((c) => c.id === active.character_id);
+    const pose = findPose(active.pose_id);
+    $("#activeJobBody").innerHTML = `
+      <div class="job-row">
+        <div class="thumb ${typeClass(style ? style.type : "line")}">${escapeHtml((style ? style.id : "?"))}</div>
+        <div class="job-info">
+          <div class="job-title">${escapeHtml(ch ? ch.name : "Character")} · ${escapeHtml(style ? style.name_en : active.style_id)}${pose ? ` · ${escapeHtml(pose.pose.name_en)}` : ""}</div>
+          <div class="job-sub">Started ${timeAgo(active.created_at)} · ${active.status === "queued" ? "queued — the next Cron run picks it up" : `generating (stage ${active.stage} of ${active.stage_count})`} · usually ready in 1–2 min · we’ll email you when it’s done</div>
+        </div>
+        <span class="badge">${active.status === "queued" ? "Queued…" : "Generating…"}</span>
+      </div>`;
+  } else {
+    if (badge) badge.style.display = "none";
+    const last = jobs[0];
+    $("#activeJobBody").innerHTML = last
+      ? `<p class="muted">Nothing generating right now. Latest job: ${escapeHtml((findStyle(last.style_id) || {}).name_en || last.style_id)} — ${last.status}${last.status === "failed" && last.error ? ` (${escapeHtml(last.error)})` : ""} · ${timeAgo(last.created_at)}</p>`
+      : `<p class="muted">Nothing generating right now — pick a style and pose in Create to make your first image.</p>`;
+  }
+
+  // recent results
+  $("#recentOutputs").innerHTML = outputs.length
+    ? outputs.slice(0, 4).map(outputCard).join("")
+    : `<p class="muted">No images yet — your finished generations will show up here.</p>`;
+  // gallery grid (same live list)
+  $("#galleryOutputs").innerHTML = outputs.length
+    ? outputs.map(outputCard).join("")
+    : `<p class="muted">No images yet — your finished generations will show up here.</p>`;
+}
+
 function outputCard(o) {
+  const style = findStyle(o.style_id);
+  const art = o.file_url
+    ? `<img class="out-img" src="${escapeHtml(API_BASE + o.file_url)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;art ${typeClass(style ? style.type : "line")}&quot;>${escapeHtml(style ? style.id : "?")}</div>'">`
+    : `<div class="art ${typeClass(style ? style.type : "line")}">${escapeHtml(style ? style.id : "?")}</div>`;
   return `<div class="output">
-    <div class="art ${typeClass(o.style.type)}">${o.style.id.slice(1)}</div>
-    <div class="meta"><b>${o.style.name}</b><span>${o.pose} · ${o.when}</span></div>
-    <div class="ops"><button>Download HD</button><button>Re-roll</button></div>
+    ${art}
+    <div class="meta"><b>${escapeHtml(o.style_name || (style ? style.name_en : o.style_id))}</b><span>${timeAgo(o.created_at)}</span></div>
+    <div class="ops">
+      ${o.file_url ? `<a class="out-link" href="${escapeHtml(API_BASE + o.file_url)}" target="_blank" rel="noopener">Download</a>` : ""}
+      <button data-reroll="${escapeHtml(o.style_id)}">Re-roll</button>
+    </div>
   </div>`;
 }
-$("#recentOutputs").innerHTML = OUTPUTS.slice(0, 4).map(outputCard).join("");
-$("#galleryOutputs").innerHTML = OUTPUTS.map(outputCard).join("");
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-reroll]");
+  if (!b) return;
+  if (findStyle(b.dataset.reroll)) { state.styleId = b.dataset.reroll; renderStyles(); renderSummary(); }
+  goto("create");
+});
 
-/* ---------- generate (prototype feedback) ---------- */
-$("#generateBtn").addEventListener("click", () => {
+// poll while a job is active and the user is on Overview
+setInterval(async () => {
+  if (currentView !== "overview" || !activeJobs().length) return;
+  await loadJobsOutputs();
+  await loadBalance();
+  renderOverview();
+  renderSummary();
+}, 5000);
+
+/* ---------- generate (live, Phase 2 2c) ---------- */
+$("#generateBtn").addEventListener("click", async () => {
   const btn = $("#generateBtn");
-  btn.textContent = "Queued ✓ — we’ll email you when it’s ready";
+  const msg = $("#createMsg");
+  const sel = selectedCharacter();
+  const style = selectedStyle();
+  if (!sel || !style) return;
   btn.disabled = true;
+  btn.dataset.busy = "1";
+  btn.textContent = "Submitting…";
+  msg.textContent = "";
+  const { ok, status, data } = await api("/api/jobs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      character_id: sel.id,
+      style_id: style.id,
+      pose_id: state.poseId || null,
+      outfit_id: state.outfitId || null,
+      tier: state.tier,
+      framing: state.framing === "bust" ? "upper" : "full",
+    }),
+  });
+  delete btn.dataset.busy;
+  btn.disabled = false;
+  btn.textContent = "Generate";
+  if (!ok) {
+    if (status === 402) msg.textContent = `Not enough credits — this costs ${data.required}, you have ${data.balance}.`;
+    else if (status === 429) msg.textContent = data && data.error === "daily_limit" ? "Daily limit reached (50 jobs/day) — try again tomorrow." : "You already have 2 jobs running — wait for one to finish.";
+    else if (status === 400 && data && data.error === "character_incomplete") msg.textContent = `Character "${sel.name}" needs front and side photos first.`;
+    else if (status === 400) msg.textContent = "That combination didn't work — please pick a style and pose and try again.";
+    else msg.textContent = "Couldn't start the job — please try again.";
+    renderSummary();
+    return;
+  }
+  if (data && typeof data.balance === "number") balance = data.balance;
+  msg.textContent = "Job queued ✓ — watch it in Overview, we’ll email you when it’s ready.";
+  jobs.unshift(data.job);
+  renderOverview();
+  renderSummary();
   setTimeout(() => goto("overview"), 900);
 });
 
@@ -314,4 +474,8 @@ bindSegmented("framingSeg", "framing");
 bindSegmented("tierSeg", "tier");
 bindNewCharacterForm();
 renderSummary();
-loadCharacters().then(() => { renderCharacters(); renderSummary(); });
+renderOverview();
+(async () => {
+  await Promise.all([loadCharacters(), loadCatalog(), loadBalance(), loadJobsOutputs()]);
+  renderCharacters(); renderStyles(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
+})();

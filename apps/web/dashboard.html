@@ -22,8 +22,8 @@
     </nav>
     <div class="plan-box">
       <div class="plan-name">Starter Pack</div>
-      <div class="plan-bar"><i style="width:62%"></i></div>
-      <div class="plan-note">120 credits left</div>
+      <div class="plan-bar"><i id="planBar" style="width:0%"></i></div>
+      <div class="plan-note" id="planNote">— credits left</div>
       <button class="btn btn-dark btn-block" data-goto="credits">Upgrade</button>
     </div>
     <div class="user-chip">
@@ -40,7 +40,7 @@
     <header class="topbar">
       <h1 id="viewTitle">Overview</h1>
       <div class="top-actions">
-        <span class="credits-pill">● 120 credits</span>
+        <span class="credits-pill" id="creditsPill">● — credits</span>
         <button class="btn btn-accent" data-goto="create">+ New image</button>
       </div>
     </header>
@@ -48,23 +48,15 @@
     <!-- ===== VIEW: OVERVIEW ===== -->
     <section class="view active" id="view-overview">
       <div class="stats">
-        <div class="stat"><div class="stat-num">120</div><div class="stat-label">Credits balance</div></div>
-        <div class="stat"><div class="stat-num">2</div><div class="stat-label">Characters</div></div>
-        <div class="stat"><div class="stat-num">18</div><div class="stat-label">Images generated</div></div>
-        <div class="stat"><div class="stat-num">1</div><div class="stat-label">Job in progress</div></div>
+        <div class="stat"><div class="stat-num" id="statBalance">—</div><div class="stat-label">Credits balance</div></div>
+        <div class="stat"><div class="stat-num" id="statChars">—</div><div class="stat-label">Characters</div></div>
+        <div class="stat"><div class="stat-num" id="statImages">—</div><div class="stat-label">Images generated</div></div>
+        <div class="stat"><div class="stat-num" id="statJobs">—</div><div class="stat-label">Job in progress</div></div>
       </div>
 
-      <div class="card job-card">
-        <div class="card-head"><h2>Generating now</h2><span class="badge badge-live">LIVE</span></div>
-        <div class="job-row">
-          <div class="thumb t-line">108</div>
-          <div class="job-info">
-            <div class="job-title">Yuki · Fine-Line Emotional Sketch · Floor side-sit</div>
-            <div class="job-sub">Started 40s ago · usually ready in 1–2 min · we’ll email you when it’s done</div>
-            <div class="progress"><i style="width:55%"></i></div>
-          </div>
-          <span class="badge">Generating…</span>
-        </div>
+      <div class="card job-card" id="jobCard">
+        <div class="card-head"><h2>Generating now</h2><span class="badge badge-live" id="liveBadge">LIVE</span></div>
+        <div id="activeJobBody"><p class="muted">Loading…</p></div>
       </div>
 
       <div class="card">
@@ -113,7 +105,7 @@
         <aside class="card summary">
           <h2>Summary</h2>
           <dl class="sum-list">
-            <div><dt>Character</dt><dd id="sumCharacter">Yuki</dd></div>
+            <div><dt>Character</dt><dd id="sumCharacter">—</dd></div>
             <div><dt>Style</dt><dd id="sumStyle">—</dd></div>
             <div><dt>Pose</dt><dd id="sumPose">—</dd></div>
             <div><dt>Outfit</dt><dd id="sumOutfit">Keep my clothes</dd></div>
@@ -126,6 +118,7 @@
           </div>
           <p class="sum-note" id="sumNote">One-stage style · 1 generation call</p>
           <button class="btn btn-accent btn-block btn-lg" id="generateBtn">Generate</button>
+          <p class="sum-fine" id="createMsg"></p>
           <p class="sum-fine">No free generations — every action shows its credit cost before you confirm.</p>
         </aside>
       </div>
