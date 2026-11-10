@@ -109,6 +109,7 @@ const state = {
   poseId: null,
   outfitId: "own-clothes",
   framing: "bust", // UI value; sent to the API as "upper"
+  ratio: "3:4", // default; sent to the API as-is (APIMart size)
   tier: "standard",
 };
 const selectedStyle = () => findStyle(state.styleId);
@@ -434,6 +435,7 @@ function renderSummary() {
   $("#sumPose").textContent = pose ? pose.name_en : "—";
   $("#sumOutfit").textContent = outfitLabel(state.outfitId);
   $("#sumFraming").textContent = state.framing === "bust" ? "Bust / upper body" : "Full body";
+  $("#sumRatio").textContent = { "3:4": "3:4 Portrait", "1:1": "1:1 Square", "9:16": "9:16 Tall", "16:9": "16:9 Wide" }[state.ratio] || state.ratio;
   $("#sumTier").textContent = state.tier === "hd" ? "HD final" : "Standard";
   const c = cost();
   $("#sumCost").textContent = c.total;
@@ -566,6 +568,7 @@ $("#generateBtn").addEventListener("click", async () => {
       pose_id: state.poseId || null,
       outfit_id: state.outfitId || null,
       tier: state.tier,
+      ratio: state.ratio,
       framing: state.framing === "bust" ? "upper" : "full",
     }),
   });
@@ -596,6 +599,7 @@ renderExpressions();
 renderScenes();
 renderPoses();
 renderOutfits();
+bindSegmented("ratioSeg", "ratio");
 bindSegmented("framingSeg", "framing");
 bindSegmented("tierSeg", "tier");
 bindNewCharacterForm();
