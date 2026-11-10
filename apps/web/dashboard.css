@@ -22,6 +22,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .nav-item { text-align: left; border: 0; background: transparent; padding: 10px 12px; border-radius: 10px; font-size: 15px; color: var(--ink-soft); cursor: pointer; }
 .nav-item:hover { background: var(--accent-soft); color: var(--ink); }
 .nav-item.active { background: var(--ink); color: #fff; font-weight: 600; }
+.nav-item[href] { display: block; text-decoration: none; }
 .plan-box { margin-top: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
 .plan-name { font-weight: 700; margin-bottom: 8px; }
 .plan-bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
