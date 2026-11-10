@@ -413,13 +413,14 @@ function renderScenes() {
     b.addEventListener("click", () => setRatio(b.dataset.switchRatio)));
 }
 
-/* ---------- hover zoom preview (style / scene / expression tiles) ----------
-   Rest the mouse on a tile (still for ~400ms) -> a floating card shows the
-   full thumbnail + name. The stillness check is the anti-misfire: a moving
-   mouse never triggers it, so a deliberate hover feels near-instant (the
-   original 2s fixed delay felt sluggish). Delegated on document, so
-   re-renders don't matter. Hover-capable pointers only; on touch, a tap
-   still just selects the tile. */
+/* ---------- hover zoom preview (style / scene / expression tiles + pose chips) ----------
+   Rest the mouse on a tile or pose chip (still for ~400ms) -> a floating
+   card shows the full thumbnail + name. For poses it shows the original
+   Shisei reference figure, enlarged. The stillness check is the
+   anti-misfire: a moving mouse never triggers it, so a deliberate hover
+   feels near-instant (the original 2s fixed delay felt sluggish).
+   Delegated on document, so re-renders don't matter. Hover-capable
+   pointers only; on touch, a tap still just selects the tile. */
 function bindZoomPreview() {
   if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
   const preview = $("#zoomPreview");
@@ -439,9 +440,9 @@ function bindZoomPreview() {
     zoomTimer = setTimeout(() => { if (zoomTile === tile) showZoom(tile); }, 400);
   }
   function showZoom(tile) {
-    const img = tile.querySelector(".art img");
+    const img = tile.querySelector("img");
     if (!img || !img.src) return;
-    const nameEl = tile.querySelector(".s-meta b");
+    const nameEl = tile.querySelector(".s-meta b") || tile.querySelector("span");
     previewImg.src = img.src;
     previewName.textContent = nameEl ? nameEl.textContent : "";
     preview.hidden = false;
@@ -455,7 +456,7 @@ function bindZoomPreview() {
     preview.style.top = `${top}px`;
   }
   document.addEventListener("mouseover", (e) => {
-    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile, .pose-chip") : null;
     if (!tile) { if (zoomTile) hideZoom(); return; }
     if (tile === zoomTile) return;
     hideZoom();
@@ -464,7 +465,7 @@ function bindZoomPreview() {
     armZoom(tile);
   });
   document.addEventListener("mousemove", (e) => {
-    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile, .pose-chip") : null;
     if (!tile || tile !== zoomTile) return;
     if (Math.abs(e.clientX - lastX) > 2 || Math.abs(e.clientY - lastY) > 2) {
       lastX = e.clientX; lastY = e.clientY;
@@ -472,7 +473,7 @@ function bindZoomPreview() {
     }
   });
   document.addEventListener("mouseout", (e) => {
-    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile, .pose-chip") : null;
     if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) hideZoom();
   });
   document.addEventListener("click", hideZoom, true);
