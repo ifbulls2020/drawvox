@@ -104,6 +104,7 @@ const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // MVP plan §5 / packages
 const state = {
   characterId: null,
   styleId: null,
+  expressionId: null, // null = neutral (as in the photo; free, default)
   sceneId: null, // null = plain white background (free, default)
   poseId: null,
   outfitId: "own-clothes",
@@ -111,6 +112,7 @@ const state = {
   tier: "standard",
 };
 const selectedStyle = () => findStyle(state.styleId);
+const selectedExpression = () => (catalog && catalog.expressions ? catalog.expressions.find((e) => e.id === state.expressionId) || null : null);
 const selectedScene = () => (catalog && catalog.scenes ? catalog.scenes.find((s) => s.id === state.sceneId) || null : null);
 const selectedPose = () => { const f = findPose(state.poseId); return f ? f.pose : null; };
 
@@ -356,6 +358,29 @@ function renderScenes() {
     b.addEventListener("click", () => { state.sceneId = b.dataset.scene || null; renderScenes(); renderSummary(); }));
 }
 
+/* ---------- expressions (live catalog; thumbnails generated with the pipeline) ---------- */
+/* Reuses the scene tile classes (scene-groups / scene-grid / scene-tile) — same look. */
+const EXPR_EMOJI = { happy: "😊", laughing: "😂", sad: "😢", angry: "😡", surprised: "😲", shy: "😳", thinking: "🤔", wink: "😉", determined: "😤" };
+function renderExpressions() {
+  if (!catalog) { $("#exprGroups").innerHTML = ""; return; }
+  const exprs = catalog.expressions || [];
+  const neutralTile = `
+    <button class="scene-tile plain ${state.expressionId === null ? "active" : ""}" data-expression="">
+      <div class="art"><span class="scene-emoji">🙂</span></div>
+      <div class="s-meta"><b>Neutral</b><span class="tag">as in photo</span></div>
+    </button>`;
+  $("#exprGroups").innerHTML = `
+    <div class="scene-group"><div class="g-name">Face</div>
+      <div class="scene-grid">${neutralTile}${exprs.map((e) => `
+        <button class="scene-tile ${state.expressionId === e.id ? "active" : ""}" data-expression="${escapeHtml(e.id)}">
+          <div class="art"><span class="scene-emoji">${EXPR_EMOJI[e.id] || "🙂"}</span><img src="expressions/${escapeHtml(e.id)}.jpg" alt="" loading="lazy" onerror="this.remove()"></div>
+          <div class="s-meta"><b>${escapeHtml(e.name_en)}</b><span class="tag">${escapeHtml(e.name_cn)}</span></div>
+        </button>`).join("")}</div>
+    </div>`;
+  document.querySelectorAll("[data-expression]").forEach((b) =>
+    b.addEventListener("click", () => { state.expressionId = b.dataset.expression || null; renderExpressions(); renderSummary(); }));
+}
+
 function renderPoses() {
   if (!catalog) { $("#poseGroups").innerHTML = ""; return; }
   $("#poseGroups").innerHTML = Object.entries(catalog.pose_groups || {}).map(([group, poses]) => `
@@ -399,10 +424,12 @@ function cost() {
 function renderSummary() {
   const sel = selectedCharacter();
   const style = selectedStyle();
+  const expression = selectedExpression();
   const scene = selectedScene();
   const pose = selectedPose();
   $("#sumCharacter").textContent = sel ? sel.name : "—";
   $("#sumStyle").textContent = style ? style.name_en : "—";
+  $("#sumExpression").textContent = expression ? expression.name_en : "Neutral";
   $("#sumScene").textContent = scene ? scene.name_en : "Plain white";
   $("#sumPose").textContent = pose ? pose.name_en : "—";
   $("#sumOutfit").textContent = outfitLabel(state.outfitId);
@@ -533,6 +560,7 @@ $("#generateBtn").addEventListener("click", async () => {
     body: JSON.stringify({
       character_id: sel.id,
       style_id: style.id,
+      expression_id: state.expressionId || null,
       scene_id: state.sceneId || null,
       scene_strong: state.sceneId ? true : false,
       pose_id: state.poseId || null,
@@ -564,6 +592,7 @@ $("#generateBtn").addEventListener("click", async () => {
 /* ---------- init ---------- */
 renderCharacters(); // empty state until the live list loads below
 renderStyles();
+renderExpressions();
 renderScenes();
 renderPoses();
 renderOutfits();
@@ -574,5 +603,5 @@ renderSummary();
 renderOverview();
 (async () => {
   await Promise.all([loadCharacters(), loadCatalog(), loadBalance(), loadJobsOutputs()]);
-  renderCharacters(); renderStyles(); renderScenes(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
+  renderCharacters(); renderStyles(); renderExpressions(); renderScenes(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
 })();
