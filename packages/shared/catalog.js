@@ -115,3 +115,14 @@ export const EXPRESSIONS = [
   { id: "wink", name_cn: "眨眼", name_en: "Wink", fragment: "the person winks playfully, one eye closed and mouth curved into a cheeky smile" },
   { id: "determined", name_cn: "坚定", name_en: "Determined", fragment: "the person looks determined, brows set, gaze steady and confident" },
 ];
+
+// 图片比例：第七个选择器（2026-11-10）。比例直接传给 APIMart 的 size 参数，
+// 官方文档支持的比例：1:1、3:2、2:3、4:3、3:4、5:4、4:5、16:9、9:16、2:1、1:2、21:9、
+// 9:21、3:1、1:3；首批只开放最常用的 4 个。比例不加积分（宽/竖版 token 反而略少）。
+// 注意：Worker（apps/api/src/index.js）有一份内联副本，改这里后须同步那份再部署。
+export const RATIOS = [
+  { id: "3:4", name_cn: "竖版 3:4", name_en: "Portrait 3:4", use: "默认 · 人像" },
+  { id: "1:1", name_cn: "方形 1:1", name_en: "Square 1:1", use: "头像" },
+  { id: "9:16", name_cn: "竖屏 9:16", name_en: "Tall 9:16", use: "手机壁纸 / 故事" },
+  { id: "16:9", name_cn: "横屏 16:9", name_en: "Wide 16:9", use: "横幅 / 封面" },
+];

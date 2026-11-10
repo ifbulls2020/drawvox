@@ -541,6 +541,32 @@ const CATALOG = {
       "name_en": "Determined",
       "fragment": "the person looks determined, brows set, gaze steady and confident"
     }
+  ],
+  "ratios":   [
+    {
+      "id": "3:4",
+      "name_cn": "竖版 3:4",
+      "name_en": "Portrait 3:4",
+      "use": "默认 · 人像"
+    },
+    {
+      "id": "1:1",
+      "name_cn": "方形 1:1",
+      "name_en": "Square 1:1",
+      "use": "头像"
+    },
+    {
+      "id": "9:16",
+      "name_cn": "竖屏 9:16",
+      "name_en": "Tall 9:16",
+      "use": "手机壁纸 / 故事"
+    },
+    {
+      "id": "16:9",
+      "name_cn": "横屏 16:9",
+      "name_en": "Wide 16:9",
+      "use": "横幅 / 封面"
+    }
   ]
 };
 const json = (data, status = 200, extraHeaders = {}) =>
@@ -898,6 +924,12 @@ function findExpression(expressionId) {
   return CATALOG.expressions.find((e) => e.id === expressionId) || undefined;
 }
 
+// 图片比例（2026-11-10）。null / 缺省 = 默认 3:4；比例直接传给 APIMart 的 size 参数。
+function findRatio(ratioId) {
+  if (!ratioId) return null;
+  return CATALOG.ratios.find((r) => r.id === ratioId) || undefined;
+}
+
 // ---- APIMart 客户端（Worker 内直调，密钥只读 env.APIMART_API_KEY） ----
 
 function apimartError(prefix, status, data) {
@@ -969,7 +1001,8 @@ function rangeLabel(nos) {
 // scene: 场景对象或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
 // expression: 表情对象或 null；只进第二段 / 一段型的唯一调用（第一段锚图保持中性）。
 // 两段型的第一段不带场景和表情（锚图保持干净白底、中性表情）；场景和表情只进第二段 / 一段型的唯一调用。
-function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null }) {
+// ratio: 输出比例，直接作为 APIMart 的 size 参数；第一段锚图恒为默认 3:4（只做身份参考）。
+function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null, ratio = "3:4" }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -1039,7 +1072,7 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
     lines.push(`Expression: ${expression.fragment}. Keep the same face as the reference photos, only the expression changes.`);
   }
   lines.push("No text, no watermark.");
-  return { model, prompt: lines.join("\n"), image_urls, size: "3:4", resolution, quality, n: 1, output_format: "png" };
+  return { model, prompt: lines.join("\n"), image_urls, size: ratio, resolution, quality, n: 1, output_format: "png" };
 }
 
 // ---- 生成任务接口 ----
@@ -1060,6 +1093,7 @@ function publicJob(row, output) {
     scene_id: row.scene_id || null,
     scene_strong: row.scene_strong ? true : false,
     expression_id: row.expression_id || null,
+    ratio: row.ratio || "3:4",
     error: row.error || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -1081,6 +1115,7 @@ async function createJob(request, env, user) {
   const sceneId = body.scene_id ? String(body.scene_id) : null;
   const sceneStrong = body.scene_strong === true;
   const expressionId = body.expression_id ? String(body.expression_id) : null;
+  const ratioId = body.ratio ? String(body.ratio) : null;
   if (!characterId || !styleId) return { data: { error: "invalid_input" }, status: 400 };
   if (tier !== "standard" && tier !== "hd") return { data: { error: "invalid_tier" }, status: 400 };
   if (framing && framing !== "upper" && framing !== "full") return { data: { error: "invalid_framing" }, status: 400 };
@@ -1102,6 +1137,8 @@ async function createJob(request, env, user) {
   if (scene === undefined) return { data: { error: "invalid_scene" }, status: 400 };
   const expression = findExpression(expressionId);
   if (expression === undefined) return { data: { error: "invalid_expression" }, status: 400 };
+  const ratio = findRatio(ratioId);
+  if (ratio === undefined) return { data: { error: "invalid_ratio" }, status: 400 };
 
   const character = await getOwnCharacter(env, user, characterId);
   if (!character) return { data: { error: "not_found" }, status: 404 };
@@ -1137,9 +1174,9 @@ async function createJob(request, env, user) {
   const recipeVersion = `style-${styleId}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}`;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, expression_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, expression ? expression.id : null, t, t),
+      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, expression_id, ratio, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, expression ? expression.id : null, ratio ? ratio.id : "3:4", t, t),
     env.DB.prepare(
       `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
        VALUES (?, ?, ?, 'generate', ?, NULL, ?, ?)`
@@ -1151,7 +1188,7 @@ async function createJob(request, env, user) {
         id: jobId, character_id: characterId, style_id: styleId, pose_id: poseId, outfit_id: outfitId,
         tier, framing: effectiveFraming, stage: 1, stage_count: style.stage_count, status: "queued",
         points_cost: cost, scene_id: scene ? scene.id : null, scene_strong: sceneStrong,
-        expression_id: expression ? expression.id : null,
+        expression_id: expression ? expression.id : null, ratio: ratio ? ratio.id : "3:4",
         error: null, created_at: t, updated_at: t, finished_at: null,
       },
       balance: balance - cost,
@@ -1274,6 +1311,11 @@ async function submitOneJob(env, job) {
     await failJob(env, job, `unknown expression ${job.expression_id}`);
     return;
   }
+  const ratio = job.ratio || "3:4";
+  if (findRatio(ratio) === undefined) {
+    await failJob(env, job, `unknown ratio ${ratio}`);
+    return;
+  }
 
   const { results: photoRows } = await env.DB.prepare(
     `SELECT slot, r2_key FROM photos WHERE character_id = ?`
@@ -1295,7 +1337,7 @@ async function submitOneJob(env, job) {
       }
       call = buildGenerationCall({
         style, stage: 1, identity, pose: null, outfit: null,
-        framing: "upper", tier: job.tier, scene: null, expression: null,
+        framing: "upper", tier: job.tier, scene: null, expression: null, ratio: "3:4",
       });
     } else {
       // 一段型，或两段型的第二段：sunburst 精修
@@ -1310,7 +1352,7 @@ async function submitOneJob(env, job) {
       call = buildGenerationCall({
         style, stage: job.stage_count > 1 ? 2 : 0, identity, pose, outfit,
         framing: job.framing || (pose ? "full" : "upper"), tier: job.tier,
-        scene, sceneStrong: !!job.scene_strong, expression,
+        scene, sceneStrong: !!job.scene_strong, expression, ratio,
       });
     }
     const taskId = await apimartSubmit(env, call);

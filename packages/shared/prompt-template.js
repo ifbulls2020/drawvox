@@ -1,5 +1,6 @@
 // 提示词模板拼装 —— 确定性、零 LLM（硬约束，见 MVP 计划 §4）
 // 输入顺序固定：画风图第一（定调）→ 身份（锚图/原图组）第二 → 姿势第三 → 服装第四 → 场景第五 → 表情第六。
+// 比例（2026-11-10）：输出比例直接作为 APIMart 的 size 参数，第一段锚图恒为默认 3:4。
 // 每张参考图在模板里有固定角色说明段落；同画风永远用同配方，不临场改词。
 // Worker（apps/api/src/index.js 的 buildGenerationCall）是这份配方的运行版，
 // 两边改动时同步。画风配方文字取自 catalog.js 各画风的 traits 字段。
@@ -22,7 +23,8 @@ export function rangeLabel(nos) {
 // pose: { desc_en, image } 或 null；outfit: { kind: "slot", group } / { id: "own-clothes" } / null。
 // scene: { id, fragment } 或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
 // expression: { id, fragment } 或 null；只进第二段 / 一段型的唯一调用。
-export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null }) {
+// ratio: 输出比例（"3:4" / "1:1" / "9:16" / "16:9"），直接作为 APIMart 的 size 参数。
+export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null, ratio = "3:4" }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -96,7 +98,7 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
     model,
     prompt: lines.join("\n"),
     image_urls,
-    size: "3:4",
+    size: ratio || "3:4",
     resolution,
     quality,
     n: 1,
