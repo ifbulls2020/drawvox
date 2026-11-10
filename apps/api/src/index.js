@@ -529,8 +529,7 @@ async function verifyCode(request, env) {
     return { data: { error: "code_mismatch", attempts_left: MAX_CODE_ATTEMPTS - row.attempts - 1 }, status: 400 };
   }
 
-  await env.DB.prepare(`UPDATE auth_codes SET consumed_at = ? WHERE id = ?`).bind(now(), row.id).run();
-
+  // 匹配成功：先建用户与会话，最后再烧码——中途失败码不会被单独烧掉，用户可用同一个码重试。
   let user = await env.DB.prepare(`SELECT id, email FROM users WHERE email = ?`).bind(email).first();
   if (!user) {
     user = { id: newId(), email };
@@ -551,6 +550,9 @@ async function verifyCode(request, env) {
   await env.DB.prepare(
     `INSERT INTO sessions (id, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`
   ).bind(tokenHash, user.id, t, t + SESSION_TTL_MS, t).run();
+
+  // 会话已落库，再烧码：之前是先烧码后建会话，中途失败会烧掉码却没会话（2026-11-10 实测）。
+  await env.DB.prepare(`UPDATE auth_codes SET consumed_at = ? WHERE id = ?`).bind(t, row.id).run();
 
   return {
     data: { ok: true, user: { id: user.id, email: user.email } },
