@@ -1121,11 +1121,11 @@ async function submitOneJob(env, job) {
     console.log(`job ${job.id} stage ${job.stage} submitted: task ${taskId} (${call.model}, ${call.quality}, ${call.resolution})`);
   } catch (e) {
     const status = e && e.status;
-    if (status && status < 500) {
-      // 4xx 是确定性失败（坏提示词/坏图/余额问题），直接判 failed + 退款
+    if (status && status < 500 && status !== 429) {
+      // 4xx（除 429 外）是确定性失败（坏提示词/坏图/余额问题），直接判 failed + 退款
       await failJob(env, job, e.message);
     } else {
-      // 网络抖动/5xx：留在 queued，下个 Cron 周期重试；15 分钟提交超时兜底
+      // 429 限流 / 网络抖动 / 5xx：留在 queued，下个 Cron 周期重试；15 分钟提交超时兜底
       await env.DB.prepare(
         `UPDATE jobs SET error = ?, updated_at = ? WHERE id = ?`
       ).bind(String(e.message || e).slice(0, 500), now(), job.id).run();
@@ -1216,8 +1216,16 @@ async function pollRunningJobs(env) {
       }
       // 其他状态（排队中/生成中）且未超时：不动，下个周期再查
     } catch (e) {
-      console.log(`job ${job.id} poll error: ${e.message}`);
-      await recordPollError(env, job, e.message);
+      if (e && e.status === 429) {
+        // 轮询 429 不计入 3 次上限：只记错误，下个周期再查（15 分钟运行超时仍兜底）
+        await env.DB.prepare(
+          `UPDATE jobs SET error = ? WHERE id = ?`
+        ).bind(String(e.message || e).slice(0, 500), job.id).run();
+        console.log(`job ${job.id} poll rate-limited (429), not counted`);
+      } else {
+        console.log(`job ${job.id} poll error: ${e.message}`);
+        await recordPollError(env, job, e.message);
+      }
     }
   }
 }
