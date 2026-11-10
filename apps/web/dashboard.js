@@ -414,10 +414,12 @@ function renderScenes() {
 }
 
 /* ---------- hover zoom preview (style / scene / expression tiles) ----------
-   Hover a tile for 2s -> a floating card shows the full thumbnail + name.
-   The delay is the anti-misfire: a quick mouse pass never triggers it.
-   Delegated on document, so re-renders don't matter. Hover-capable
-   pointers only; on touch, a tap still just selects the tile. */
+   Rest the mouse on a tile (still for ~400ms) -> a floating card shows the
+   full thumbnail + name. The stillness check is the anti-misfire: a moving
+   mouse never triggers it, so a deliberate hover feels near-instant (the
+   original 2s fixed delay felt sluggish). Delegated on document, so
+   re-renders don't matter. Hover-capable pointers only; on touch, a tap
+   still just selects the tile. */
 function bindZoomPreview() {
   if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
   const preview = $("#zoomPreview");
@@ -426,10 +428,15 @@ function bindZoomPreview() {
   if (!preview || !previewImg || !previewName) return;
   let zoomTimer = null;
   let zoomTile = null;
+  let lastX = 0, lastY = 0;
   function hideZoom() {
     if (zoomTimer) { clearTimeout(zoomTimer); zoomTimer = null; }
     zoomTile = null;
     preview.hidden = true;
+  }
+  function armZoom(tile) {
+    if (zoomTimer) clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => { if (zoomTile === tile) showZoom(tile); }, 400);
   }
   function showZoom(tile) {
     const img = tile.querySelector(".art img");
@@ -453,7 +460,16 @@ function bindZoomPreview() {
     if (tile === zoomTile) return;
     hideZoom();
     zoomTile = tile;
-    zoomTimer = setTimeout(() => { if (zoomTile === tile) showZoom(tile); }, 2000);
+    lastX = e.clientX; lastY = e.clientY;
+    armZoom(tile);
+  });
+  document.addEventListener("mousemove", (e) => {
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    if (!tile || tile !== zoomTile) return;
+    if (Math.abs(e.clientX - lastX) > 2 || Math.abs(e.clientY - lastY) > 2) {
+      lastX = e.clientX; lastY = e.clientY;
+      armZoom(tile);
+    }
   });
   document.addEventListener("mouseout", (e) => {
     const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
