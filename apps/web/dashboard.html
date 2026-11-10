@@ -133,9 +133,30 @@
         <p class="muted">Upload 3–5 photos. We build one identity anchor per character and reuse it for every generation, so all your images stay recognisably you.</p>
         <input id="newCharName" class="char-name" type="text" maxlength="100" placeholder="Character name, e.g. Yuki" autocomplete="off">
         <div class="slots">
-          <label class="slot" data-slot="front"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Front face</span><span class="slot-sub">Required · clear, facing camera</span></label>
-          <label class="slot" data-slot="side"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Side / three-quarter</span><span class="slot-sub">Required · at least one</span></label>
-          <label class="slot" data-slot="full"><input type="file" accept="image/jpeg,image/png,image/webp" hidden><span class="slot-title">Full body</span><span class="slot-sub">Optional · outfits fill in if missing</span></label>
+          <label class="slot" data-slot="front"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <span class="slot-example" aria-hidden="true">
+              <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="46" r="22"/><path d="M52 66v8M68 66v8"/><path d="M22 106c8-22 22-30 38-30s30 8 38 30"/><circle cx="51" cy="44" r="1.6" fill="currentColor" stroke="none"/><circle cx="69" cy="44" r="1.6" fill="currentColor" stroke="none"/><path d="M60 47v7M53 60q7 5 14 0"/></svg>
+              <span class="slot-example-tag">示例 · 正面照这样拍</span>
+            </span>
+            <img class="slot-preview" alt="" hidden>
+            <span class="slot-spinner" hidden></span>
+            <span class="slot-title">Front face</span><span class="slot-sub">Required · clear, facing camera</span></label>
+          <label class="slot" data-slot="side"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <span class="slot-example" aria-hidden="true">
+              <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="56" cy="44" r="20"/><path d="M74 38l8 8-9 5"/><circle cx="63" cy="42" r="1.6" fill="currentColor" stroke="none"/><path d="M20 106c8-20 20-28 36-28 10 0 18 4 24 12"/></svg>
+              <span class="slot-example-tag">示例 · 侧面这样拍</span>
+            </span>
+            <img class="slot-preview" alt="" hidden>
+            <span class="slot-spinner" hidden></span>
+            <span class="slot-title">Side / three-quarter</span><span class="slot-sub">Required · at least one</span></label>
+          <label class="slot" data-slot="full"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <span class="slot-example" aria-hidden="true">
+              <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="15" r="9"/><path d="M52 29q8-4 16 0l-2 30H54z"/><path d="M52 33l-8 22M68 33l8 22"/><path d="M56 59l-4 32M64 59l4 32"/><path d="M50 91h-6M70 91h6"/></svg>
+              <span class="slot-example-tag">示例 · 全身这样拍</span>
+            </span>
+            <img class="slot-preview" alt="" hidden>
+            <span class="slot-spinner" hidden></span>
+            <span class="slot-title">Full body</span><span class="slot-sub">Optional · outfits fill in if missing</span></label>
         </div>
         <label class="consent"><input type="checkbox" id="consentBox"> I agree to the processing of my facial photos to create my character (required, GDPR consent).</label>
         <button class="btn btn-dark" id="createCharBtn">Create character · 10 credits</button>

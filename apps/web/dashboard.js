@@ -203,6 +203,33 @@ function renderCharacters() {
 
 /* ---------- new character form ---------- */
 const stagedPhotos = { front: null, side: null, full: null };
+const previewUrls = { front: null, side: null, full: null };
+
+// One visual state per slot: empty (model example) / loading (spinner) /
+// preview (chosen photo) / uploading (spinner) / uploaded (photo + check).
+function setSlotVisual(slot, state, fileName) {
+  const label = document.querySelector(`#view-characters .slot[data-slot="${slot}"]`);
+  if (!label) return;
+  const example = label.querySelector(".slot-example");
+  const preview = label.querySelector(".slot-preview");
+  const spinner = label.querySelector(".slot-spinner");
+  const sub = label.querySelector(".slot-sub");
+  if (state === "loading" || state === "uploading") {
+    example.hidden = true; preview.hidden = true; spinner.hidden = false;
+    sub.textContent = state === "loading" ? "Loading preview…" : "Uploading…";
+  } else if (state === "preview" || state === "uploaded") {
+    spinner.hidden = true; example.hidden = true; preview.hidden = false;
+    label.classList.add("filled");
+    sub.textContent = state === "preview" ? `✓ ${fileName} · 点击更换` : `✓ ${fileName} · 已上传`;
+  } else {
+    spinner.hidden = true; preview.hidden = true; example.hidden = false;
+    label.classList.remove("filled");
+    sub.textContent = sub.dataset.orig;
+    if (previewUrls[slot]) { URL.revokeObjectURL(previewUrls[slot]); previewUrls[slot] = null; }
+    preview.removeAttribute("src");
+  }
+}
+
 function bindNewCharacterForm() {
   document.querySelectorAll("#view-characters .slot[data-slot]").forEach((label) => {
     const slot = label.dataset.slot;
@@ -210,9 +237,21 @@ function bindNewCharacterForm() {
     const sub = label.querySelector(".slot-sub");
     sub.dataset.orig = sub.textContent;
     input.addEventListener("change", () => {
-      stagedPhotos[slot] = input.files[0] || null;
-      label.classList.toggle("filled", !!stagedPhotos[slot]);
-      sub.textContent = stagedPhotos[slot] ? `✓ ${stagedPhotos[slot].name}` : sub.dataset.orig;
+      const file = input.files[0] || null;
+      stagedPhotos[slot] = file;
+      if (!file) { setSlotVisual(slot, "empty"); return; }
+      if (previewUrls[slot]) URL.revokeObjectURL(previewUrls[slot]);
+      const url = URL.createObjectURL(file);
+      previewUrls[slot] = url;
+      const preview = label.querySelector(".slot-preview");
+      preview.onload = () => setSlotVisual(slot, "preview", file.name);
+      preview.onerror = () => {
+        stagedPhotos[slot] = null; input.value = "";
+        setSlotVisual(slot, "empty");
+        sub.textContent = "Couldn't read that file — try another photo.";
+      };
+      preview.src = url;
+      setSlotVisual(slot, "loading");
     });
   });
 
@@ -236,8 +275,13 @@ function bindNewCharacterForm() {
       return;
     }
     const charId = data.character.id;
+    const failed = [];
     for (const slot of ["front", "side", "full"]) {
-      if (stagedPhotos[slot]) await uploadPhoto(charId, slot, stagedPhotos[slot], true);
+      if (!stagedPhotos[slot]) continue;
+      setSlotVisual(slot, "uploading");
+      const okUp = await uploadPhoto(charId, slot, stagedPhotos[slot], true);
+      if (okUp) setSlotVisual(slot, "uploaded", stagedPhotos[slot].name);
+      else failed.push(slot);
     }
     // reset the form
     $("#newCharName").value = "";
@@ -245,16 +289,15 @@ function bindNewCharacterForm() {
     for (const slot of ["front", "side", "full"]) {
       stagedPhotos[slot] = null;
       const label = document.querySelector(`#view-characters .slot[data-slot="${slot}"]`);
-      if (label) {
-        label.classList.remove("filled");
-        label.querySelector("input[type=file]").value = "";
-        label.querySelector(".slot-sub").textContent = label.querySelector(".slot-sub").dataset.orig;
-      }
+      if (label) label.querySelector("input[type=file]").value = "";
+      setSlotVisual(slot, "empty");
     }
     await loadCharacters();
     state.characterId = charId;
     renderCharacters(); renderSummary();
-    msg.textContent = `Character "${name}" created.`;
+    msg.textContent = failed.length
+      ? `Character "${name}" created, but the ${failed.join(" + ")} photo(s) didn't upload — add them from the character card below.`
+      : `Character "${name}" created.`;
     btn.disabled = false; btn.textContent = "Create character · 10 credits";
   });
 }
