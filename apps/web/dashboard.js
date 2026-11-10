@@ -413,6 +413,56 @@ function renderScenes() {
     b.addEventListener("click", () => setRatio(b.dataset.switchRatio)));
 }
 
+/* ---------- hover zoom preview (style / scene / expression tiles) ----------
+   Hover a tile for 2s -> a floating card shows the full thumbnail + name.
+   The delay is the anti-misfire: a quick mouse pass never triggers it.
+   Delegated on document, so re-renders don't matter. Hover-capable
+   pointers only; on touch, a tap still just selects the tile. */
+function bindZoomPreview() {
+  if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return;
+  const preview = $("#zoomPreview");
+  const previewImg = $("#zoomPreviewImg");
+  const previewName = $("#zoomPreviewName");
+  if (!preview || !previewImg || !previewName) return;
+  let zoomTimer = null;
+  let zoomTile = null;
+  function hideZoom() {
+    if (zoomTimer) { clearTimeout(zoomTimer); zoomTimer = null; }
+    zoomTile = null;
+    preview.hidden = true;
+  }
+  function showZoom(tile) {
+    const img = tile.querySelector(".art img");
+    if (!img || !img.src) return;
+    const nameEl = tile.querySelector(".s-meta b");
+    previewImg.src = img.src;
+    previewName.textContent = nameEl ? nameEl.textContent : "";
+    preview.hidden = false;
+    const r = tile.getBoundingClientRect();
+    const W = 320, gap = 12;
+    let left = r.right + gap;
+    if (left + W > window.innerWidth - 8) left = Math.max(8, r.left - gap - W);
+    const H = preview.offsetHeight;
+    let top = Math.min(Math.max(8, r.top), window.innerHeight - H - 8);
+    preview.style.left = `${left}px`;
+    preview.style.top = `${top}px`;
+  }
+  document.addEventListener("mouseover", (e) => {
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    if (!tile) { if (zoomTile) hideZoom(); return; }
+    if (tile === zoomTile) return;
+    hideZoom();
+    zoomTile = tile;
+    zoomTimer = setTimeout(() => { if (zoomTile === tile) showZoom(tile); }, 2000);
+  });
+  document.addEventListener("mouseout", (e) => {
+    const tile = e.target && e.target.closest ? e.target.closest(".style-tile, .scene-tile") : null;
+    if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) hideZoom();
+  });
+  document.addEventListener("click", hideZoom, true);
+  document.addEventListener("scroll", hideZoom, true);
+}
+
 /* ---------- scene upload (POST /api/scenes; dimensions decoded in the browser) ---------- */
 function bindSceneUpload() {
   const input = $("#sceneUploadInput");
@@ -764,6 +814,7 @@ bindSegmented("framingSeg", "framing");
 bindSegmented("tierSeg", "tier");
 bindNewCharacterForm();
 bindSceneUpload();
+bindZoomPreview();
 renderSummary();
 renderOverview();
 (async () => {

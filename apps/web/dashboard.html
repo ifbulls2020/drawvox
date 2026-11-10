@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DrawVox — Dashboard</title>
-<link rel="stylesheet" href="dashboard.css?v=20261110f">
+<link rel="stylesheet" href="dashboard.css?v=20261110g">
 </head>
 <body>
 <div class="shell">
@@ -253,6 +253,13 @@
 
   </main>
 </div>
-<script src="dashboard.js?v=20261110h"></script>
+<!-- Hover zoom preview for picker tiles (style / scene / expression).
+     Shown by bindZoomPreview() in dashboard.js after a 2s hover; hidden by default. -->
+<div class="zoom-preview" id="zoomPreview" hidden>
+  <img id="zoomPreviewImg" alt="">
+  <div class="zp-name" id="zoomPreviewName"></div>
+</div>
+
+<script src="dashboard.js?v=20261110i"></script>
 </body>
 </html>
