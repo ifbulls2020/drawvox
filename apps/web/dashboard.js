@@ -666,5 +666,9 @@ renderOverview();
 (async () => {
   await Promise.all([loadCharacters(), loadCatalog(), loadBalance(), loadJobsOutputs()]);
   renderCharacters(); renderStyles(); renderExpressions(); renderScenes(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
+  // Deep-link a dashboard view: dashboard.html?view=create (used by the
+  // gallery sidebar). Remix params win when both are present.
+  const view = new URLSearchParams(location.search).get("view");
+  if (view && TITLES[view]) goto(view);
   applyRemixParams();
 })();

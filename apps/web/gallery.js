@@ -22,8 +22,37 @@ async function checkMe() {
     const d = await r.json();
     loggedIn = true;
     isAdmin = !!d.user && d.user.is_admin === true;
-    $("#signInLink").textContent = d.user.email;
-    $("#signInLink").href = "dashboard.html";
+    document.body.classList.add("logged-in");
+    // Sidebar user chip (same as the dashboard's).
+    const email = d.user.email || "";
+    $("#galUserName").textContent = email;
+    $("#galAvatar").textContent = (email[0] || "P").toUpperCase();
+    const chip = document.querySelector("#galSidebar .user-chip");
+    if (chip && !document.getElementById("galSignOutBtn")) {
+      const btn = document.createElement("button");
+      btn.id = "galSignOutBtn";
+      btn.textContent = "Sign out";
+      btn.style.cssText = "margin-top:8px;background:none;border:1px solid #d9d2c4;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:12px;";
+      btn.addEventListener("click", async () => {
+        await fetch(`${API}/api/auth/logout`, { method: "POST", credentials: "include" });
+        location.reload();
+      });
+      chip.appendChild(btn);
+    }
+    // Sidebar credits (best effort — the gallery works fine without it).
+    try {
+      const br = await fetch(`${API}/api/billing/balance`, { credentials: "include" });
+      if (br.ok) {
+        const bd = await br.json();
+        const bal = bd.balance;
+        if (bal !== null && bal !== undefined) {
+          $("#planNote").textContent = `${bal} credits left`;
+          $("#planBar").style.width = `${Math.min(100, Math.max(0, bal / 30 * 100))}%`;
+        }
+      }
+    } catch { /* ignore */ }
+    const link = $("#signInLink");
+    if (link) { link.textContent = email; link.href = "dashboard.html"; }
   } catch { /* logged out — gallery still works */ }
 }
 

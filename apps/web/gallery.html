@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Community gallery — DrawVox</title>
 <link rel="stylesheet" href="dashboard.css?v=20261110e">
-<link rel="stylesheet" href="gallery.css?v=20261110a">
+<link rel="stylesheet" href="gallery.css?v=20261110b">
 </head>
 <body>
+<!-- Shown only when logged out; logged-in users get the sidebar instead. -->
 <header class="gal-header">
   <a class="logo" href="/">DrawVox</a>
   <nav>
@@ -17,15 +18,47 @@
   </nav>
 </header>
 
-<main class="gal-main">
-  <h1>Community gallery</h1>
-  <p class="muted">Images shared by DrawVox creators. Click any image to see its recipe — and remix it into your own.</p>
-  <div class="chips" id="styleChips"></div>
-  <div class="outputs outputs-lg" id="galGrid"></div>
-  <p class="muted" id="galStatus"></p>
-  <button class="btn btn-ghost" id="loadMoreBtn" hidden>Load more</button>
-  <p class="muted gal-foot">Your photos stay private — only images you choose to share appear here. <a href="dashboard.html">Make your own →</a></p>
-</main>
+<div class="shell">
+  <!-- Left menu — same sidebar as the dashboard; shown only when logged in. -->
+  <aside class="sidebar" id="galSidebar">
+    <div class="brand">Draw<span>Vox</span></div>
+    <nav class="side-nav">
+      <a class="nav-item" href="dashboard.html?view=overview">Overview</a>
+      <a class="nav-item" href="dashboard.html?view=create">Create</a>
+      <a class="nav-item" href="dashboard.html?view=characters">My Characters</a>
+      <a class="nav-item" href="dashboard.html?view=gallery">My Gallery</a>
+      <a class="nav-item active" href="gallery.html">Community gallery</a>
+      <a class="nav-item" href="dashboard.html?view=credits">Credits &amp; Plan</a>
+      <a class="nav-item" href="dashboard.html?view=settings">Settings</a>
+    </nav>
+    <a class="btn btn-accent btn-block" href="dashboard.html?view=create" style="text-align:center;text-decoration:none;">+ New image</a>
+    <div class="plan-box">
+      <div class="plan-name">Starter Pack</div>
+      <div class="plan-bar"><i id="planBar" style="width:0%"></i></div>
+      <div class="plan-note" id="planNote">— credits left</div>
+      <a class="btn btn-dark btn-block" href="dashboard.html?view=credits" style="text-align:center;text-decoration:none;">Upgrade</a>
+    </div>
+    <div class="user-chip">
+      <div class="avatar" id="galAvatar">P</div>
+      <div>
+        <div class="user-name" id="galUserName">—</div>
+        <div class="user-sub">Free account</div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="gal-main">
+      <h1>Community gallery</h1>
+      <p class="muted">Images shared by DrawVox creators. Click any image to see its recipe — and remix it into your own.</p>
+      <div class="chips" id="styleChips"></div>
+      <div class="outputs outputs-lg" id="galGrid"></div>
+      <p class="muted" id="galStatus"></p>
+      <button class="btn btn-ghost" id="loadMoreBtn" hidden>Load more</button>
+      <p class="muted gal-foot">Your photos stay private — only images you choose to share appear here. <a href="dashboard.html">Make your own →</a></p>
+    </div>
+  </main>
+</div>
 
 <div class="modal" id="detailModal" hidden>
   <div class="modal-backdrop" data-close></div>
@@ -45,6 +78,6 @@
   </div>
 </div>
 
-<script src="gallery.js?v=20261110a"></script>
+<script src="gallery.js?v=20261110b"></script>
 </body>
 </html>
