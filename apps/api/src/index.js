@@ -485,6 +485,62 @@ const CATALOG = {
       "name_en": "Train carriage",
       "fragment": "a train carriage interior with large windows, green fields passing by outside, soft daylight"
     }
+  ],
+  "expressions":   [
+    {
+      "id": "happy",
+      "name_cn": "开心",
+      "name_en": "Happy",
+      "fragment": "the person smiles happily, eyes curved into a smile and mouth smiling warmly"
+    },
+    {
+      "id": "laughing",
+      "name_cn": "大笑",
+      "name_en": "Laughing",
+      "fragment": "the person laughs joyfully, mouth open wide and eyes squeezed shut with delight"
+    },
+    {
+      "id": "sad",
+      "name_cn": "难过",
+      "name_en": "Sad",
+      "fragment": "the person looks sad, brows slightly raised, mouth turned down and eyes downcast"
+    },
+    {
+      "id": "angry",
+      "name_cn": "生气",
+      "name_en": "Angry",
+      "fragment": "the person looks angry, brows furrowed, eyes narrowed and mouth pressed into a firm line"
+    },
+    {
+      "id": "surprised",
+      "name_cn": "惊讶",
+      "name_en": "Surprised",
+      "fragment": "the person looks surprised, eyes wide open and mouth slightly open"
+    },
+    {
+      "id": "shy",
+      "name_cn": "害羞",
+      "name_en": "Shy",
+      "fragment": "the person looks shy, cheeks blushing pink, eyes glancing away with a small smile"
+    },
+    {
+      "id": "thinking",
+      "name_cn": "思考",
+      "name_en": "Thinking",
+      "fragment": "the person looks thoughtful, gaze drifting slightly upward, lost in thought"
+    },
+    {
+      "id": "wink",
+      "name_cn": "眨眼",
+      "name_en": "Wink",
+      "fragment": "the person winks playfully, one eye closed and mouth curved into a cheeky smile"
+    },
+    {
+      "id": "determined",
+      "name_cn": "坚定",
+      "name_en": "Determined",
+      "fragment": "the person looks determined, brows set, gaze steady and confident"
+    }
   ]
 };
 const json = (data, status = 200, extraHeaders = {}) =>
@@ -836,6 +892,12 @@ function findScene(sceneId) {
   return CATALOG.scenes.find((s) => s.id === sceneId) || undefined;
 }
 
+// 表情：第六个正交选择器（2026-11-10）。null = 中性表情（照片里本来的表情）。
+function findExpression(expressionId) {
+  if (!expressionId) return null;
+  return CATALOG.expressions.find((e) => e.id === expressionId) || undefined;
+}
+
 // ---- APIMart 客户端（Worker 内直调，密钥只读 env.APIMART_API_KEY） ----
 
 function apimartError(prefix, status, data) {
@@ -905,8 +967,9 @@ function rangeLabel(nos) {
 // stage: 1 = 两段型的第一段（flare 出身份锚图）；2 = 两段型的第二段；0 = 一段型。
 // identity: 已换好 URL 的身份图列表 [{ slot, url }]；stage 2 时只含一张锚图。
 // scene: 场景对象或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
-// 两段型的第一段不带场景（锚图保持干净白底）；场景只进第二段 / 一段型的唯一调用。
-function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false }) {
+// expression: 表情对象或 null；只进第二段 / 一段型的唯一调用（第一段锚图保持中性）。
+// 两段型的第一段不带场景和表情（锚图保持干净白底、中性表情）；场景和表情只进第二段 / 一段型的唯一调用。
+function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -972,6 +1035,9 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
       lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
     }
   }
+  if (expression && !isStage1) {
+    lines.push(`Expression: ${expression.fragment}. Keep the same face as the reference photos, only the expression changes.`);
+  }
   lines.push("No text, no watermark.");
   return { model, prompt: lines.join("\n"), image_urls, size: "3:4", resolution, quality, n: 1, output_format: "png" };
 }
@@ -993,6 +1059,7 @@ function publicJob(row, output) {
     points_cost: row.points_cost,
     scene_id: row.scene_id || null,
     scene_strong: row.scene_strong ? true : false,
+    expression_id: row.expression_id || null,
     error: row.error || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -1013,6 +1080,7 @@ async function createJob(request, env, user) {
   const framing = body.framing ? String(body.framing) : null;
   const sceneId = body.scene_id ? String(body.scene_id) : null;
   const sceneStrong = body.scene_strong === true;
+  const expressionId = body.expression_id ? String(body.expression_id) : null;
   if (!characterId || !styleId) return { data: { error: "invalid_input" }, status: 400 };
   if (tier !== "standard" && tier !== "hd") return { data: { error: "invalid_tier" }, status: 400 };
   if (framing && framing !== "upper" && framing !== "full") return { data: { error: "invalid_framing" }, status: 400 };
@@ -1032,6 +1100,8 @@ async function createJob(request, env, user) {
   }
   const scene = findScene(sceneId);
   if (scene === undefined) return { data: { error: "invalid_scene" }, status: 400 };
+  const expression = findExpression(expressionId);
+  if (expression === undefined) return { data: { error: "invalid_expression" }, status: 400 };
 
   const character = await getOwnCharacter(env, user, characterId);
   if (!character) return { data: { error: "not_found" }, status: 404 };
@@ -1064,12 +1134,12 @@ async function createJob(request, env, user) {
   const effectiveFraming = framing || (pose ? "full" : "upper");
   const jobId = newId();
   const t = now();
-  const recipeVersion = scene ? `style-${styleId}-scene-v1` : `style-${styleId}-v0`;
+  const recipeVersion = `style-${styleId}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}`;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`
-    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, t, t),
+      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, expression_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, expression ? expression.id : null, t, t),
     env.DB.prepare(
       `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
        VALUES (?, ?, ?, 'generate', ?, NULL, ?, ?)`
@@ -1081,6 +1151,7 @@ async function createJob(request, env, user) {
         id: jobId, character_id: characterId, style_id: styleId, pose_id: poseId, outfit_id: outfitId,
         tier, framing: effectiveFraming, stage: 1, stage_count: style.stage_count, status: "queued",
         points_cost: cost, scene_id: scene ? scene.id : null, scene_strong: sceneStrong,
+        expression_id: expression ? expression.id : null,
         error: null, created_at: t, updated_at: t, finished_at: null,
       },
       balance: balance - cost,
@@ -1198,6 +1269,11 @@ async function submitOneJob(env, job) {
     await failJob(env, job, `unknown scene ${job.scene_id}`);
     return;
   }
+  const expression = findExpression(job.expression_id);
+  if (expression === undefined) {
+    await failJob(env, job, `unknown expression ${job.expression_id}`);
+    return;
+  }
 
   const { results: photoRows } = await env.DB.prepare(
     `SELECT slot, r2_key FROM photos WHERE character_id = ?`
@@ -1219,7 +1295,7 @@ async function submitOneJob(env, job) {
       }
       call = buildGenerationCall({
         style, stage: 1, identity, pose: null, outfit: null,
-        framing: "upper", tier: job.tier, scene: null,
+        framing: "upper", tier: job.tier, scene: null, expression: null,
       });
     } else {
       // 一段型，或两段型的第二段：sunburst 精修
@@ -1234,7 +1310,7 @@ async function submitOneJob(env, job) {
       call = buildGenerationCall({
         style, stage: job.stage_count > 1 ? 2 : 0, identity, pose, outfit,
         framing: job.framing || (pose ? "full" : "upper"), tier: job.tier,
-        scene, sceneStrong: !!job.scene_strong,
+        scene, sceneStrong: !!job.scene_strong, expression,
       });
     }
     const taskId = await apimartSubmit(env, call);

@@ -1,9 +1,10 @@
 // 提示词模板拼装 —— 确定性、零 LLM（硬约束，见 MVP 计划 §4）
-// 输入顺序固定：画风图第一（定调）→ 身份（锚图/原图组）第二 → 姿势第三 → 服装第四 → 场景第五。
+// 输入顺序固定：画风图第一（定调）→ 身份（锚图/原图组）第二 → 姿势第三 → 服装第四 → 场景第五 → 表情第六。
 // 每张参考图在模板里有固定角色说明段落；同画风永远用同配方，不临场改词。
 // Worker（apps/api/src/index.js 的 buildGenerationCall）是这份配方的运行版，
 // 两边改动时同步。画风配方文字取自 catalog.js 各画风的 traits 字段。
 // 场景（2026-11-10）：只进第二段 / 一段型的唯一调用，第一段 flare 不带场景（锚图干净白底）。
+// 表情（2026-11-10）：同场景，只进第二段 / 一段型的唯一调用，第一段锚图保持中性表情。
 // 模型/质量/分辨率映射（设计 §5，实测脚本见 ~/workspace/apimart-test/）：
 //   一段型：sunburst；两段型第一段 flare（medium）出锚图，第二段 sunburst 精修；
 //   standard 档 medium + 1k；hd 档 high + 2k。
@@ -20,7 +21,8 @@ export function rangeLabel(nos) {
 // identity: [{ slot, url }]，第二段时只含一张锚图（slot "anchor"）。
 // pose: { desc_en, image } 或 null；outfit: { kind: "slot", group } / { id: "own-clothes" } / null。
 // scene: { id, fragment } 或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
-export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false }) {
+// expression: { id, fragment } 或 null；只进第二段 / 一段型的唯一调用。
+export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -86,6 +88,9 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
       lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
     }
   }
+  if (expression && !isStage1) {
+    lines.push(`Expression: ${expression.fragment}. Keep the same face as the reference photos, only the expression changes.`);
+  }
   lines.push("No text, no watermark.");
   return {
     model,
@@ -96,6 +101,6 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
     quality,
     n: 1,
     output_format: "png",
-    recipeVersion: scene ? `style-${style.id}-scene-v1` : `style-${style.id}-v0`,
+    recipeVersion: `style-${style.id}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}`,
   };
 }

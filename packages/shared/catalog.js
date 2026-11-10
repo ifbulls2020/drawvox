@@ -98,3 +98,20 @@ export const SCENES = [
   { id: "snowy-street", group: "travel", name_cn: "雪夜街道", name_en: "Snowy street", fragment: "a snowy street at night with falling snowflakes, warm glowing windows and street lamps" },
   { id: "train-carriage", group: "travel", name_cn: "火车车厢", name_en: "Train carriage", fragment: "a train carriage interior with large windows, green fields passing by outside, soft daylight" },
 ];
+
+// 表情：第六个正交选择器（2026-11-10），与场景同一做法——固定英文描述进同一次生成，
+// 不加成本、不需要参考图。表情只靠文字就能说清（和姿势不同，姿势必须给参考图），
+// 所以不需要外来表情库。只进第二段 / 一段型的唯一调用（第一段锚图保持中性表情）。
+// 注意：Worker（apps/api/src/index.js）有一份内联副本，改这里后须同步那份再部署。
+// 不传 expression_id 即中性表情（照片里本来的表情）。
+export const EXPRESSIONS = [
+  { id: "happy", name_cn: "开心", name_en: "Happy", fragment: "the person smiles happily, eyes curved into a smile and mouth smiling warmly" },
+  { id: "laughing", name_cn: "大笑", name_en: "Laughing", fragment: "the person laughs joyfully, mouth open wide and eyes squeezed shut with delight" },
+  { id: "sad", name_cn: "难过", name_en: "Sad", fragment: "the person looks sad, brows slightly raised, mouth turned down and eyes downcast" },
+  { id: "angry", name_cn: "生气", name_en: "Angry", fragment: "the person looks angry, brows furrowed, eyes narrowed and mouth pressed into a firm line" },
+  { id: "surprised", name_cn: "惊讶", name_en: "Surprised", fragment: "the person looks surprised, eyes wide open and mouth slightly open" },
+  { id: "shy", name_cn: "害羞", name_en: "Shy", fragment: "the person looks shy, cheeks blushing pink, eyes glancing away with a small smile" },
+  { id: "thinking", name_cn: "思考", name_en: "Thinking", fragment: "the person looks thoughtful, gaze drifting slightly upward, lost in thought" },
+  { id: "wink", name_cn: "眨眼", name_en: "Wink", fragment: "the person winks playfully, one eye closed and mouth curved into a cheeky smile" },
+  { id: "determined", name_cn: "坚定", name_en: "Determined", fragment: "the person looks determined, brows set, gaze steady and confident" },
+];
