@@ -134,7 +134,11 @@ function goto(view) {
   document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
   $("#viewTitle").textContent = TITLES[view];
   window.scrollTo({ top: 0 });
-  if (view === "overview") renderOverview();
+  if (view === "overview") {
+    renderOverview();
+    // Don't just re-render stale state: fetch fresh jobs/outputs on arrival.
+    loadJobsOutputs().then(() => { renderOverview(); renderSummary(); });
+  }
 }
 document.querySelectorAll(".nav-item").forEach((n) => n.addEventListener("click", () => goto(n.dataset.view)));
 document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
@@ -414,7 +418,7 @@ function renderOverview() {
         <div class="thumb ${typeClass(style ? style.type : "line")}">${escapeHtml((style ? style.id : "?"))}</div>
         <div class="job-info">
           <div class="job-title">${escapeHtml(ch ? ch.name : "Character")} · ${escapeHtml(style ? style.name_en : active.style_id)}${pose ? ` · ${escapeHtml(pose.pose.name_en)}` : ""}</div>
-          <div class="job-sub">Started ${timeAgo(active.created_at)} · ${active.status === "queued" ? "queued — the next Cron run picks it up" : `generating (stage ${active.stage} of ${active.stage_count})`} · usually ready in 1–2 min · we’ll email you when it’s done</div>
+          <div class="job-sub">Started ${timeAgo(active.created_at)} · ${active.status === "queued" ? "queued — the next Cron run picks it up" : `generating (stage ${active.stage} of ${active.stage_count})`} · usually ready in ${active.stage_count > 1 ? "3–4" : "1–2"} min · we’ll email you when it’s done</div>
         </div>
         <span class="badge">${active.status === "queued" ? "Queued…" : "Generating…"}</span>
       </div>`;
@@ -457,14 +461,29 @@ document.addEventListener("click", (e) => {
   goto("create");
 });
 
-// poll while a job is active and the user is on Overview
-setInterval(async () => {
-  if (currentView !== "overview" || !activeJobs().length) return;
-  await loadJobsOutputs();
-  await loadBalance();
-  renderOverview();
-  renderSummary();
-}, 5000);
+// Live job status (AJAX): refresh every 5s while the user is watching
+// Overview or Create. No gate on the local list — a fresh fetch is what
+// discovers a new/changed job, so gating on it can leave the UI stale.
+let pollBusy = false;
+async function pollJobs() {
+  if (document.hidden || pollBusy) return;
+  if (currentView !== "overview" && currentView !== "create") return;
+  pollBusy = true;
+  try {
+    await loadJobsOutputs();
+    await loadBalance();
+    renderOverview();
+    renderSummary();
+  } finally {
+    pollBusy = false;
+  }
+}
+setInterval(pollJobs, 5000);
+// A tab that was in the background gets its timers throttled to ~1/min:
+// refresh immediately when it becomes visible again.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (currentView === "overview" || currentView === "create")) pollJobs();
+});
 
 /* ---------- generate (live, Phase 2 2c) ---------- */
 $("#generateBtn").addEventListener("click", async () => {
