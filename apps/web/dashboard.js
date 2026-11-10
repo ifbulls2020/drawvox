@@ -20,7 +20,8 @@
       chip.appendChild(btn);
     }
   } catch {
-    location.href = "sign-in.html";
+    // Keep the destination so a remix link survives the sign-in redirect.
+    location.href = "sign-in.html?next=" + encodeURIComponent(location.pathname + location.search);
   }
 })();
 
@@ -506,12 +507,16 @@ function outputCard(o) {
   const art = o.file_url
     ? `<img class="out-img" src="${escapeHtml(API_BASE + o.file_url)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;art ${typeClass(style ? style.type : "line")}&quot;>${escapeHtml(style ? style.id : "?")}</div>'">`
     : `<div class="art ${typeClass(style ? style.type : "line")}">${escapeHtml(style ? style.id : "?")}</div>`;
+  const shareBtn = o.published_at
+    ? `<button data-unpublish="${escapeHtml(o.id)}" title="Public in the gallery — click to take it down">Shared ✓ · Undo</button>`
+    : `<button data-publish="${escapeHtml(o.id)}" title="Share this image to the public gallery">Share to gallery</button>`;
   return `<div class="output">
     ${art}
     <div class="meta"><b>${escapeHtml(o.style_name || (style ? style.name_en : o.style_id))}</b><span>${timeAgo(o.created_at)}</span></div>
     <div class="ops">
       ${o.file_url ? `<a class="out-link" href="${escapeHtml(API_BASE + o.file_url)}" target="_blank" rel="noopener">Download</a>` : ""}
       <button data-reroll="${escapeHtml(o.style_id)}">Re-roll</button>
+      ${shareBtn}
     </div>
   </div>`;
 }
@@ -521,6 +526,59 @@ document.addEventListener("click", (e) => {
   if (findStyle(b.dataset.reroll)) { state.styleId = b.dataset.reroll; renderStyles(); renderSummary(); }
   goto("create");
 });
+
+/* ---------- submissions (public gallery, direct publish) ---------- */
+async function publishOutput(id) {
+  const name = prompt("Display name for the public gallery (optional — leave empty for Anonymous):");
+  if (name === null) return; // cancelled
+  const r = await api(`/api/outputs/${encodeURIComponent(id)}/publish`, {
+    method: "POST", body: JSON.stringify({ author_name: name.trim() || null }),
+  });
+  if (!r.ok) { alert("Couldn't share that image. Please try again."); return; }
+  await loadJobsOutputs();
+  renderOverview();
+}
+async function unpublishOutput(id) {
+  const r = await api(`/api/outputs/${encodeURIComponent(id)}/unpublish`, { method: "POST", body: JSON.stringify({}) });
+  if (!r.ok) { alert("Couldn't take that image down. Please try again."); return; }
+  await loadJobsOutputs();
+  renderOverview();
+}
+document.addEventListener("click", (e) => {
+  const pub = e.target.closest("[data-publish]");
+  if (pub) { publishOutput(pub.dataset.publish); return; }
+  const unpub = e.target.closest("[data-unpublish]");
+  if (unpub) unpublishOutput(unpub.dataset.unpublish);
+});
+
+/* ---------- remix: prefill Create from a public gallery item ---------- */
+// Recipe arrives via URL params (?style=&pose=&scene=&expression=&ratio=&framing=)
+// or localStorage "dv_remix" (set by the gallery page so it survives the sign-in redirect).
+// Only values that exist in the loaded catalog are applied; anything else is ignored.
+function applyRemixParams() {
+  if (!catalog) return;
+  let recipe = null;
+  try { recipe = JSON.parse(localStorage.getItem("dv_remix") || "null"); } catch { recipe = null; }
+  localStorage.removeItem("dv_remix");
+  if (!recipe) {
+    const q = new URLSearchParams(location.search);
+    if (![...q.keys()].length) return;
+    recipe = Object.fromEntries(q.entries());
+  }
+  let applied = false;
+  if (recipe.style && findStyle(recipe.style)) { state.styleId = recipe.style; applied = true; }
+  if (recipe.expression && (catalog.expressions || []).some((x) => x.id === recipe.expression)) { state.expressionId = recipe.expression; applied = true; }
+  if (recipe.scene && findScene(recipe.scene)) { state.sceneId = recipe.scene; applied = true; }
+  if (recipe.pose && findPose(recipe.pose)) { state.poseId = recipe.pose; applied = true; }
+  if (recipe.ratio && ["3:4", "1:1", "9:16", "16:9"].includes(recipe.ratio)) { state.ratio = recipe.ratio; applied = true; }
+  if (recipe.framing === "upper" || recipe.framing === "full") { state.framing = recipe.framing === "upper" ? "bust" : "full"; applied = true; }
+  if (applied) {
+    renderStyles(); renderExpressions(); renderScenes(); renderPoses(); renderSummary();
+    document.querySelectorAll("#ratioSeg .seg").forEach((x) => x.classList.toggle("active", x.dataset.val === state.ratio));
+    document.querySelectorAll("#framingSeg .seg").forEach((x) => x.classList.toggle("active", x.dataset.val === state.framing));
+    goto("create");
+  }
+}
 
 // Live job status (AJAX): refresh every 5s while the user is watching
 // Overview or Create. No gate on the local list — a fresh fetch is what
@@ -608,4 +666,5 @@ renderOverview();
 (async () => {
   await Promise.all([loadCharacters(), loadCatalog(), loadBalance(), loadJobsOutputs()]);
   renderCharacters(); renderStyles(); renderExpressions(); renderScenes(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
+  applyRemixParams();
 })();

@@ -1,0 +1,33 @@
+/* Public gallery page — reuses dashboard.css tokens (.card/.btn/.outputs/.output). */
+.gal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.gal-header .logo { font-weight: 800; font-size: 20px; color: var(--ink); text-decoration: none; }
+.gal-header nav { display: flex; gap: 18px; }
+.gal-header nav a { color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600; }
+.gal-main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+.gal-main h1 { font-size: 26px; margin: 0 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.chips .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.chips .chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+#galGrid .output { cursor: pointer; }
+#galGrid .out-img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; }
+#galGrid .ops { flex-wrap: wrap; }
+#galGrid .ops button { flex: 1 1 auto; }
+.gal-foot { margin-top: 24px; }
+#loadMoreBtn { margin-top: 8px; }
+
+/* detail modal */
+.modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal[hidden] { display: none; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+.modal-card { position: relative; display: flex; gap: 20px; max-width: 820px; width: 100%; max-height: 88vh; overflow: auto; }
+.modal-img { flex: 0 0 320px; }
+.modal-img img { width: 100%; border-radius: 12px; display: block; }
+.modal-body { flex: 1; min-width: 0; }
+.modal-body h2 { font-size: 20px; margin: 0 0 4px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.tags span { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+@media (max-width: 640px) {
+  .modal-card { flex-direction: column; }
+  .modal-img { flex-basis: auto; }
+}

@@ -74,7 +74,10 @@ codeForm.addEventListener("submit", async (e) => {
       codeMsg.textContent = (ERRORS[data.error] || "Something went wrong.") + extra;
       return;
     }
-    location.href = "dashboard.html";
+    // After login, return to where the user came from (e.g. a gallery "Remix"
+    // link) instead of always landing on the dashboard.
+    const next = new URLSearchParams(location.search).get("next");
+    location.href = (next && next.startsWith("/") && !next.startsWith("//")) ? next : "dashboard.html";
   } catch {
     say(codeMsg, "email_send_failed");
   } finally {
