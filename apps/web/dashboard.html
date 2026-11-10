@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DrawVox — Dashboard</title>
-<link rel="stylesheet" href="dashboard.css?v=20261110">
+<link rel="stylesheet" href="dashboard.css?v=20261110c">
 </head>
 <body>
 <div class="shell">
@@ -80,17 +80,22 @@
           </div>
 
           <div class="step">
-            <div class="step-head"><span class="step-num">3</span><h2>Pose</h2></div>
+            <div class="step-head"><span class="step-num">3</span><h2>Scene</h2><span class="step-hint">Free · scenes don't add credits</span></div>
+            <div class="scene-groups" id="sceneGroups"></div>
+          </div>
+
+          <div class="step">
+            <div class="step-head"><span class="step-num">4</span><h2>Pose</h2></div>
             <div class="pose-groups" id="poseGroups"></div>
           </div>
 
           <div class="step">
-            <div class="step-head"><span class="step-num">4</span><h2>Outfit</h2></div>
+            <div class="step-head"><span class="step-num">5</span><h2>Outfit</h2></div>
             <div class="chip-row" id="outfitChips"></div>
           </div>
 
           <div class="step">
-            <div class="step-head"><span class="step-num">5</span><h2>Framing &amp; quality</h2></div>
+            <div class="step-head"><span class="step-num">6</span><h2>Framing &amp; quality</h2></div>
             <div class="segmented" id="framingSeg">
               <button class="seg active" data-val="bust">Bust / upper body</button>
               <button class="seg" data-val="full">Full body</button>
@@ -107,6 +112,7 @@
           <dl class="sum-list">
             <div><dt>Character</dt><dd id="sumCharacter">—</dd></div>
             <div><dt>Style</dt><dd id="sumStyle">—</dd></div>
+            <div><dt>Scene</dt><dd id="sumScene">Plain white</dd></div>
             <div><dt>Pose</dt><dd id="sumPose">—</dd></div>
             <div><dt>Outfit</dt><dd id="sumOutfit">Keep my clothes</dd></div>
             <div><dt>Framing</dt><dd id="sumFraming">Bust / upper body</dd></div>
@@ -231,6 +237,6 @@
 
   </main>
 </div>
-<script src="dashboard.js?v=20261110b"></script>
+<script src="dashboard.js?v=20261110c"></script>
 </body>
 </html>

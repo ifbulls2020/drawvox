@@ -104,12 +104,14 @@ const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // MVP plan §5 / packages
 const state = {
   characterId: null,
   styleId: null,
+  sceneId: null, // null = plain white background (free, default)
   poseId: null,
   outfitId: "own-clothes",
   framing: "bust", // UI value; sent to the API as "upper"
   tier: "standard",
 };
 const selectedStyle = () => findStyle(state.styleId);
+const selectedScene = () => (catalog && catalog.scenes ? catalog.scenes.find((s) => s.id === state.sceneId) || null : null);
 const selectedPose = () => { const f = findPose(state.poseId); return f ? f.pose : null; };
 
 /* ---------- time ---------- */
@@ -326,6 +328,34 @@ function renderStyles() {
     b.addEventListener("click", () => { state.styleId = b.dataset.style; renderStyles(); renderSummary(); }));
 }
 
+/* ---------- scenes (live catalog; thumbnails generated with the pipeline) ---------- */
+const SCENE_GROUP_LABELS = { daily: "Everyday", city: "City", travel: "Far away" };
+const SCENE_EMOJI = { cafe: "☕", street: "🏙️", park: "🌳", "living-room": "🛋️", office: "🏢", rooftop: "🌇", library: "📚", "night-market": "🏮", beach: "🏖️", "mountain-cabin": "🏔️", "snowy-street": "❄️", "train-carriage": "🚆" };
+function renderScenes() {
+  if (!catalog) { $("#sceneGroups").innerHTML = ""; return; }
+  const scenes = catalog.scenes || [];
+  const groups = {};
+  for (const s of scenes) (groups[s.group] = groups[s.group] || []).push(s);
+  const plainTile = `
+    <button class="scene-tile plain ${state.sceneId === null ? "active" : ""}" data-scene="">
+      <div class="art"><span class="scene-emoji">⬜</span></div>
+      <div class="s-meta"><b>Plain white</b><span class="tag">sticker / avatar</span></div>
+    </button>`;
+  $("#sceneGroups").innerHTML = `
+    <div class="scene-group"><div class="g-name">Background</div>
+      <div class="scene-grid">${plainTile}</div>
+    </div>` + Object.entries(groups).map(([group, list]) => `
+    <div class="scene-group"><div class="g-name">${escapeHtml(SCENE_GROUP_LABELS[group] || group)}</div>
+      <div class="scene-grid">${list.map((s) => `
+        <button class="scene-tile ${state.sceneId === s.id ? "active" : ""}" data-scene="${escapeHtml(s.id)}">
+          <div class="art"><span class="scene-emoji">${SCENE_EMOJI[s.id] || "🖼️"}</span><img src="scenes/${escapeHtml(s.id)}.jpg" alt="" loading="lazy" onerror="this.remove()"></div>
+          <div class="s-meta"><b>${escapeHtml(s.name_en)}</b><span class="tag">${escapeHtml(s.name_cn)}</span></div>
+        </button>`).join("")}</div>
+    </div>`).join("");
+  document.querySelectorAll("[data-scene]").forEach((b) =>
+    b.addEventListener("click", () => { state.sceneId = b.dataset.scene || null; renderScenes(); renderSummary(); }));
+}
+
 function renderPoses() {
   if (!catalog) { $("#poseGroups").innerHTML = ""; return; }
   $("#poseGroups").innerHTML = Object.entries(catalog.pose_groups || {}).map(([group, poses]) => `
@@ -369,9 +399,11 @@ function cost() {
 function renderSummary() {
   const sel = selectedCharacter();
   const style = selectedStyle();
+  const scene = selectedScene();
   const pose = selectedPose();
   $("#sumCharacter").textContent = sel ? sel.name : "—";
   $("#sumStyle").textContent = style ? style.name_en : "—";
+  $("#sumScene").textContent = scene ? scene.name_en : "Plain white";
   $("#sumPose").textContent = pose ? pose.name_en : "—";
   $("#sumOutfit").textContent = outfitLabel(state.outfitId);
   $("#sumFraming").textContent = state.framing === "bust" ? "Bust / upper body" : "Full body";
@@ -501,6 +533,8 @@ $("#generateBtn").addEventListener("click", async () => {
     body: JSON.stringify({
       character_id: sel.id,
       style_id: style.id,
+      scene_id: state.sceneId || null,
+      scene_strong: state.sceneId ? true : false,
       pose_id: state.poseId || null,
       outfit_id: state.outfitId || null,
       tier: state.tier,
@@ -530,6 +564,7 @@ $("#generateBtn").addEventListener("click", async () => {
 /* ---------- init ---------- */
 renderCharacters(); // empty state until the live list loads below
 renderStyles();
+renderScenes();
 renderPoses();
 renderOutfits();
 bindSegmented("framingSeg", "framing");
@@ -539,5 +574,5 @@ renderSummary();
 renderOverview();
 (async () => {
   await Promise.all([loadCharacters(), loadCatalog(), loadBalance(), loadJobsOutputs()]);
-  renderCharacters(); renderStyles(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
+  renderCharacters(); renderStyles(); renderScenes(); renderPoses(); renderOutfits(); renderSummary(); renderOverview();
 })();
