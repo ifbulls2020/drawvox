@@ -14,6 +14,11 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 
+// 站长邮箱（投稿功能 2026-11-10）：唯一管理员，可下架任何已投稿的图片、查看举报。
+// 只有一个管理员时用常量；要加人时改成 env 变量或 admins 表。
+const ADMIN_EMAIL = "ifbulls2017@gmail.com";
+const isAdmin = (user) => !!user && user.email === ADMIN_EMAIL;
+
 // ---- Phase 2 2a: 角色与照片 ----
 // 内测积分（设计 §0）：新用户注册赠 30 分（够建 1 个角色 + 10 次标准生成），
 // Phase 3 上线 starter pack 后关闭赠送。
@@ -1222,6 +1227,7 @@ async function getJob(env, user, jobId) {
 async function listOutputs(env, user) {
   const { results } = await env.DB.prepare(
     `SELECT o.id AS id, o.job_id AS job_id, o.r2_key AS r2_key, o.created_at AS created_at,
+            o.published_at AS published_at, o.author_name AS author_name,
             j.style_id AS style_id, j.character_id AS character_id
        FROM outputs o JOIN jobs j ON j.id = o.job_id
       WHERE j.user_id = ? ORDER BY o.created_at DESC, o.rowid DESC LIMIT 50`
@@ -1234,6 +1240,7 @@ async function listOutputs(env, user) {
           id: r.id, job_id: r.job_id, character_id: r.character_id,
           style_id: r.style_id, style_name: s ? s.name_en : r.style_id,
           r2_key: r.r2_key, file_url: `/api/files/${r.r2_key}`, created_at: r.created_at,
+          published_at: r.published_at || null, author_name: r.author_name || null,
         };
       }),
     },
@@ -1241,9 +1248,130 @@ async function listOutputs(env, user) {
   };
 }
 
+// ---- 投稿功能（2026-11-10）：公开画廊，直接发布模式 ----
+// 公开画廊：不用登录。只返回已投稿的图（published_at 非空），按投稿时间倒序。
+// 查询参数：style（画风 id 过滤）、limit（默认 24，最大 60）、offset（默认 0）。
+async function listGallery(env, url) {
+  const styleId = url.searchParams.get("style") || null;
+  let limit = parseInt(url.searchParams.get("limit") || "24", 10);
+  if (!Number.isFinite(limit) || limit < 1) limit = 24;
+  if (limit > 60) limit = 60;
+  let offset = parseInt(url.searchParams.get("offset") || "0", 10);
+  if (!Number.isFinite(offset) || offset < 0) offset = 0;
+  const where = ["o.published_at IS NOT NULL"];
+  const params = [];
+  if (styleId) { where.push("j.style_id = ?"); params.push(styleId); }
+  const { results } = await env.DB.prepare(
+    `SELECT o.id AS id, o.job_id AS job_id, o.r2_key AS r2_key, o.published_at AS published_at,
+            o.author_name AS author_name, o.created_at AS created_at,
+            j.style_id AS style_id, j.pose_id AS pose_id, j.scene_id AS scene_id,
+            j.expression_id AS expression_id, j.ratio AS ratio, j.framing AS framing
+       FROM outputs o JOIN jobs j ON j.id = o.job_id
+      WHERE ${where.join(" AND ")}
+      ORDER BY o.published_at DESC, o.rowid DESC LIMIT ? OFFSET ?`
+  ).bind(...params, limit, offset).all();
+  const totalRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM outputs o JOIN jobs j ON j.id = o.job_id WHERE ${where.join(" AND ")}`
+  ).bind(...params).first();
+  return {
+    data: {
+      items: (results || []).map((r) => {
+        const s = findStyle(r.style_id);
+        const pose = r.pose_id ? (findPose(r.pose_id) || {}).pose : null;
+        const scene = findScene(r.scene_id);
+        const expr = findExpression(r.expression_id);
+        return {
+          id: r.id, job_id: r.job_id, file_url: `/api/files/${r.r2_key}`,
+          author: r.author_name || "Anonymous",
+          style_id: r.style_id, style_name: s ? s.name_en : r.style_id,
+          pose_id: r.pose_id || null, pose_name: pose ? pose.name_en : null,
+          scene_id: r.scene_id || null, scene_name: scene ? scene.name_en : null,
+          expression_id: r.expression_id || null, expression_name: expr ? expr.name_en : null,
+          ratio: r.ratio || "3:4", framing: r.framing || "upper",
+          published_at: r.published_at, created_at: r.created_at,
+        };
+      }),
+      total: totalRow ? totalRow.n : 0, limit, offset,
+    },
+    status: 200,
+  };
+}
+
+// 投稿：只能投自己的图。body 可带 author_name（署名，可选，≤30 字符，空 = Anonymous）。
+// 已投稿时重复调用是幂等的（只更新署名）。
+async function publishOutput(request, env, user, outputId) {
+  let authorName = null;
+  try {
+    const body = await request.json();
+    if (body && typeof body.author_name === "string") {
+      authorName = body.author_name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 30) || null;
+    }
+  } catch { /* 空 body 当无署名 */ }
+  const row = await env.DB.prepare(
+    `SELECT o.id AS id FROM outputs o JOIN jobs j ON j.id = o.job_id
+      WHERE o.id = ? AND j.user_id = ?`
+  ).bind(outputId, user.id).first();
+  if (!row) return { data: { error: "not_found" }, status: 404 };
+  const t = now();
+  await env.DB.prepare(
+    `UPDATE outputs SET published_at = ?, author_name = ? WHERE id = ?`
+  ).bind(t, authorName, outputId).run();
+  return { data: { output: { id: outputId, published_at: t, author_name: authorName } }, status: 200 };
+}
+
+// 撤回投稿：本人或管理员。保留 author_name（再次投稿时不用重填）。
+async function unpublishOutput(env, user, outputId) {
+  const row = await env.DB.prepare(
+    `SELECT o.id AS id, j.user_id AS user_id FROM outputs o JOIN jobs j ON j.id = o.job_id WHERE o.id = ?`
+  ).bind(outputId).first();
+  if (!row) return { data: { error: "not_found" }, status: 404 };
+  if (row.user_id !== user.id && !isAdmin(user)) return { data: { error: "forbidden" }, status: 403 };
+  await env.DB.prepare(`UPDATE outputs SET published_at = NULL WHERE id = ?`).bind(outputId).run();
+  return { data: { output: { id: outputId, published_at: null } }, status: 200 };
+}
+
+// 举报：须登录；reason 可选（≤500 字符）。只记一条记录，v1 无后台 UI，管理员查 reports 表。
+async function reportOutput(request, env, user, outputId) {
+  const row = await env.DB.prepare(
+    `SELECT id FROM outputs WHERE id = ? AND published_at IS NOT NULL`
+  ).bind(outputId).first();
+  if (!row) return { data: { error: "not_found" }, status: 404 };
+  let reason = null;
+  try {
+    const body = await request.json();
+    if (body && typeof body.reason === "string") reason = body.reason.trim().slice(0, 500) || null;
+  } catch { /* 空 body 当无理由 */ }
+  await env.DB.prepare(
+    `INSERT INTO reports (id, output_id, reporter_user_id, reason, created_at) VALUES (?, ?, ?, ?, ?)`
+  ).bind(newId(), outputId, user.id, reason, now()).run();
+  return { data: { ok: true }, status: 201 };
+}
+
+// 举报列表：仅管理员。
+async function listReports(env, user) {
+  if (!isAdmin(user)) return { data: { error: "forbidden" }, status: 403 };
+  const { results } = await env.DB.prepare(
+    `SELECT r.id AS id, r.output_id AS output_id, r.reason AS reason, r.created_at AS created_at,
+            o.r2_key AS r2_key, o.published_at AS published_at, o.author_name AS author_name
+       FROM reports r LEFT JOIN outputs o ON o.id = r.output_id
+      ORDER BY r.created_at DESC LIMIT 100`
+  ).all();
+  return { data: { reports: results || [] }, status: 200 };
+}
+
+// 取图（流式返回，不走 JSON）。已投稿的图公开可读（画廊用），其余只认主人。
+// user 为 null 时只允许已投稿的图。
 async function getFile(env, user, key) {
-  const prefix = `users/${user.id}/`;
-  if (!key || !key.startsWith(prefix)) return { data: { error: "forbidden" }, status: 403 };
+  if (!key) return { data: { error: "not_found" }, status: 404 };
+  const pub = await env.DB.prepare(
+    `SELECT 1 AS x FROM outputs WHERE r2_key = ? AND published_at IS NOT NULL`
+  ).bind(key).first();
+  const isPublic = !!pub;
+  if (!isPublic) {
+    if (!user) return { data: { error: "unauthorized" }, status: 401 };
+    const prefix = `users/${user.id}/`;
+    if (!key.startsWith(prefix)) return { data: { error: "forbidden" }, status: 403 };
+  }
   const obj = await env.BUCKET.get(key);
   if (!obj) return { data: { error: "not_found" }, status: 404 };
   return {
@@ -1251,7 +1379,7 @@ async function getFile(env, user, key) {
     status: 200,
     headers: {
       "content-type": (obj.httpMetadata && obj.httpMetadata.contentType) || "image/png",
-      "cache-control": "private, max-age=3600",
+      "cache-control": isPublic ? "public, max-age=86400" : "private, max-age=3600",
     },
   };
 }
@@ -1518,11 +1646,28 @@ export default {
     if (path === "/api/auth/me" && request.method === "GET") {
       const user = await getSessionUser(env, request);
       if (!user) return reply({ error: "unauthorized" }, 401);
-      return reply({ user });
+      return reply({ user: { ...user, is_admin: isAdmin(user) } });
     }
     if (path === "/api/auth/logout" && request.method === "POST") {
       const r = await logout(request, env);
       return reply(r.data, r.status, r.headers || {});
+    }
+
+    // ---- 公开画廊：不用登录（投稿功能 2026-11-10）----
+    if (path === "/api/gallery" && request.method === "GET") {
+      const r = await listGallery(env, url);
+      return reply(r.data, r.status);
+    }
+
+    // ---- 取图：已投稿的图公开可读，其余只认主人（在 needsAuth 之前处理）----
+    if (path.startsWith("/api/files/") && request.method === "GET") {
+      const key = decodeURIComponent(path.slice("/api/files/".length));
+      const user = await getSessionUser(env, request); // 未登录时为 null，只允许已投稿的图
+      const r = await getFile(env, user, key);
+      if (r.raw) {
+        return new Response(r.raw, { status: r.status, headers: { ...cors, ...(r.headers || {}) } });
+      }
+      return reply(r.data, r.status);
     }
 
     // ---- 以下业务接口必须先登录 ----
@@ -1530,7 +1675,8 @@ export default {
       path.startsWith("/api/characters") ||
       path.startsWith("/api/jobs") ||
       path.startsWith("/api/outputs") ||
-      path.startsWith("/api/files/") ||
+      path.startsWith("/api/gallery/") ||
+      path.startsWith("/api/admin/") ||
       path.startsWith("/api/billing/") ||
       path === "/api/catalog" ||
       path === "/api/stripe/webhook";
@@ -1565,15 +1711,7 @@ export default {
         }
         return reply({ error: "not_found" }, 404);
       }
-      // Phase 2 2b：取图（流式返回，不走 JSON）
-      if (path.startsWith("/api/files/")) {
-        const key = decodeURIComponent(path.slice("/api/files/".length));
-        const r = await getFile(env, user, key);
-        if (r.raw) {
-          return new Response(r.raw, { status: r.status, headers: { ...cors, ...(r.headers || {}) } });
-        }
-        return reply(r.data, r.status);
-      }
+      // Phase 2 2b：取图已在 needsAuth 之前处理（已投稿的图公开可读）。
       // Phase 2 2b：生成任务
       if (parts[1] === "api" && parts[2] === "jobs") {
         if (parts.length === 3 && request.method === "POST") {
@@ -1592,6 +1730,23 @@ export default {
       }
       if (path === "/api/outputs" && request.method === "GET") {
         const r = await listOutputs(env, user);
+        return reply(r.data, r.status);
+      }
+      // 投稿功能（2026-11-10）：投稿 / 撤回 / 举报 / 举报列表
+      if (parts[1] === "api" && parts[2] === "outputs" && parts.length === 5 && parts[4] === "publish" && request.method === "POST") {
+        const r = await publishOutput(request, env, user, parts[3]);
+        return reply(r.data, r.status);
+      }
+      if (parts[1] === "api" && parts[2] === "outputs" && parts.length === 5 && parts[4] === "unpublish" && request.method === "POST") {
+        const r = await unpublishOutput(env, user, parts[3]);
+        return reply(r.data, r.status);
+      }
+      if (parts[1] === "api" && parts[2] === "gallery" && parts.length === 5 && parts[4] === "report" && request.method === "POST") {
+        const r = await reportOutput(request, env, user, parts[3]);
+        return reply(r.data, r.status);
+      }
+      if (path === "/api/admin/reports" && request.method === "GET") {
+        const r = await listReports(env, user);
         return reply(r.data, r.status);
       }
       if (path.startsWith("/api/billing/")) return reply({ error: "not_implemented", phase: 3 }, 501);
