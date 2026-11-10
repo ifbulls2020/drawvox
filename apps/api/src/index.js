@@ -852,6 +852,52 @@ async function uploadPhoto(request, env, user, charId) {
   return { data: { photo: { id: photoId, character_id: charId, slot, r2_key: key, created_at: t } }, status: 201 };
 }
 
+// ---- 用户上传场景（2026-11-10，不裁剪版）：multipart，jpg/png/webp ≤10MB
+// 尺寸处理：场景图是参考图，模型按输出比例自己重构，不用裁成一致；但要挡极端比例
+// （长边/短边 > 3:1，APIMart 上限）和过小的图（短边 < 256px，细节不够）。
+// width/height 由浏览器解码图片后随表单上报（Worker 里做不了图片处理，10ms CPU 上限）；
+// 拿不到尺寸时跳过比例检查，只校验类型和大小。
+async function uploadScene(request, env, user) {
+  let form;
+  try { form = await request.formData(); } catch { return { data: { error: "bad_file" }, status: 400 }; }
+  const file = form.get("file");
+  if (!file || typeof file !== "object" || typeof file.size !== "number") {
+    return { data: { error: "bad_file" }, status: 400 };
+  }
+  const ext = PHOTO_EXT_BY_TYPE[file.type];
+  if (!ext || file.size <= 0 || file.size > MAX_PHOTO_BYTES) {
+    return { data: { error: "bad_file" }, status: 400 };
+  }
+  const width = parseInt(form.get("width") || "", 10);
+  const height = parseInt(form.get("height") || "", 10);
+  if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+    const long_side = Math.max(width, height);
+    const short_side = Math.min(width, height);
+    if (long_side / short_side > 3) return { data: { error: "bad_scene_ratio" }, status: 400 };
+    if (short_side < 256) return { data: { error: "bad_scene_size" }, status: 400 };
+  }
+  const sceneId = newId();
+  const key = `users/${user.id}/scenes/${sceneId}.${ext}`;
+  await env.BUCKET.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  const t = now();
+  await env.DB.prepare(
+    `INSERT INTO scene_uploads (id, user_id, r2_key, width, height, mime, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(sceneId, user.id, key,
+    Number.isFinite(width) && width > 0 ? width : null,
+    Number.isFinite(height) && height > 0 ? height : null,
+    file.type, t).run();
+  return {
+    data: {
+      scene_upload: {
+        id: sceneId, preview_url: `/api/files/${key}`,
+        width: Number.isFinite(width) && width > 0 ? width : null,
+        height: Number.isFinite(height) && height > 0 ? height : null,
+      },
+    },
+    status: 201,
+  };
+}
+
 async function deleteCharacter(env, user, charId) {
   const character = await getOwnCharacter(env, user, charId);
   if (!character) return { data: { error: "not_found" }, status: 404 };
@@ -1004,10 +1050,13 @@ function rangeLabel(nos) {
 // stage: 1 = 两段型的第一段（flare 出身份锚图）；2 = 两段型的第二段；0 = 一段型。
 // identity: 已换好 URL 的身份图列表 [{ slot, url }]；stage 2 时只含一张锚图。
 // scene: 场景对象或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
+// sceneUploadUrl: 用户上传的场景图已换好的 URL 或 null（与预设 scene 互斥）。
+//   只进第二段 / 一段型的唯一调用（第一段锚图保持干净白底），且默认走强模式：
+//   照片只定义地方，不取人；模型按输出画幅重构场景。
 // expression: 表情对象或 null；只进第二段 / 一段型的唯一调用（第一段锚图保持中性）。
 // 两段型的第一段不带场景和表情（锚图保持干净白底、中性表情）；场景和表情只进第二段 / 一段型的唯一调用。
 // ratio: 输出比例，直接作为 APIMart 的 size 参数；第一段锚图恒为默认 3:4（只做身份参考）。
-function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null, ratio = "3:4" }) {
+function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, sceneUploadUrl = null, expression = null, ratio = "3:4" }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -1026,6 +1075,11 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
   if (pose) {
     image_urls.push(pose.image);
     poseNo = image_urls.length;
+  }
+  let sceneUploadNo = 0;
+  if (sceneUploadUrl && !isStage1) {
+    image_urls.push(sceneUploadUrl);
+    sceneUploadNo = image_urls.length;
   }
 
   const lines = [];
@@ -1073,6 +1127,16 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
       lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
     }
   }
+  if (sceneUploadUrl && !isStage1) {
+    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, repainted in the same hand-drawn style as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
+    lines.push(`Ignore the plain white background of the pose reference image. Paint the background from Image ${sceneUploadNo}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+    if (pose) {
+      const sitting = String(pose.desc_en || "").startsWith("sitting");
+      lines.push(sitting
+        ? "The person sits on the ground or on a seat in the scene, body in contact with the seat or the ground, feet resting on the ground, with a soft contact shadow where the body meets the ground."
+        : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
+    }
+  }
   if (expression && !isStage1) {
     lines.push(`Expression: ${expression.fragment}. Keep the same face as the reference photos, only the expression changes.`);
   }
@@ -1097,6 +1161,7 @@ function publicJob(row, output) {
     points_cost: row.points_cost,
     scene_id: row.scene_id || null,
     scene_strong: row.scene_strong ? true : false,
+    scene_upload_id: row.scene_upload_id || null,
     expression_id: row.expression_id || null,
     ratio: row.ratio || "3:4",
     error: row.error || null,
@@ -1119,6 +1184,7 @@ async function createJob(request, env, user) {
   const framing = body.framing ? String(body.framing) : null;
   const sceneId = body.scene_id ? String(body.scene_id) : null;
   const sceneStrong = body.scene_strong === true;
+  const sceneUploadId = body.scene_upload_id ? String(body.scene_upload_id) : null;
   const expressionId = body.expression_id ? String(body.expression_id) : null;
   const ratioId = body.ratio ? String(body.ratio) : null;
   if (!characterId || !styleId) return { data: { error: "invalid_input" }, status: 400 };
@@ -1140,6 +1206,15 @@ async function createJob(request, env, user) {
   }
   const scene = findScene(sceneId);
   if (scene === undefined) return { data: { error: "invalid_scene" }, status: 400 };
+  // 上传场景与预设场景互斥（一次一个场景）；上传的图必须是本人的。
+  let sceneUpload = null;
+  if (sceneUploadId) {
+    if (scene) return { data: { error: "conflicting_scene" }, status: 400 };
+    sceneUpload = await env.DB.prepare(
+      `SELECT id, r2_key FROM scene_uploads WHERE id = ? AND user_id = ?`
+    ).bind(sceneUploadId, user.id).first();
+    if (!sceneUpload) return { data: { error: "invalid_scene_upload" }, status: 400 };
+  }
   const expression = findExpression(expressionId);
   if (expression === undefined) return { data: { error: "invalid_expression" }, status: 400 };
   const ratio = findRatio(ratioId);
@@ -1176,12 +1251,12 @@ async function createJob(request, env, user) {
   const effectiveFraming = framing || (pose ? "full" : "upper");
   const jobId = newId();
   const t = now();
-  const recipeVersion = `style-${styleId}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}`;
+  const recipeVersion = `style-${styleId}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}${sceneUpload ? "-scu-v1" : ""}`;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, expression_id, ratio, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, expression ? expression.id : null, ratio ? ratio.id : "3:4", t, t),
+      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, scene_upload_id, expression_id, ratio, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, sceneUpload ? sceneUpload.id : null, expression ? expression.id : null, ratio ? ratio.id : "3:4", t, t),
     env.DB.prepare(
       `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
        VALUES (?, ?, ?, 'generate', ?, NULL, ?, ?)`
@@ -1193,6 +1268,7 @@ async function createJob(request, env, user) {
         id: jobId, character_id: characterId, style_id: styleId, pose_id: poseId, outfit_id: outfitId,
         tier, framing: effectiveFraming, stage: 1, stage_count: style.stage_count, status: "queued",
         points_cost: cost, scene_id: scene ? scene.id : null, scene_strong: sceneStrong,
+        scene_upload_id: sceneUpload ? sceneUpload.id : null,
         expression_id: expression ? expression.id : null, ratio: ratio ? ratio.id : "3:4",
         error: null, created_at: t, updated_at: t, finished_at: null,
       },
@@ -1265,6 +1341,7 @@ async function listGallery(env, url) {
     `SELECT o.id AS id, o.job_id AS job_id, o.r2_key AS r2_key, o.published_at AS published_at,
             o.author_name AS author_name, o.created_at AS created_at,
             j.style_id AS style_id, j.pose_id AS pose_id, j.scene_id AS scene_id,
+            j.scene_upload_id AS scene_upload_id,
             j.expression_id AS expression_id, j.ratio AS ratio, j.framing AS framing
        FROM outputs o JOIN jobs j ON j.id = o.job_id
       WHERE ${where.join(" AND ")}
@@ -1285,7 +1362,8 @@ async function listGallery(env, url) {
           author: r.author_name || "Anonymous",
           style_id: r.style_id, style_name: s ? s.name_en : r.style_id,
           pose_id: r.pose_id || null, pose_name: pose ? pose.name_en : null,
-          scene_id: r.scene_id || null, scene_name: scene ? scene.name_en : null,
+          scene_id: r.scene_id || null, scene_name: r.scene_upload_id ? "Custom scene" : (scene ? scene.name_en : null),
+          scene_upload_id: r.scene_upload_id || null,
           expression_id: r.expression_id || null, expression_name: expr ? expr.name_en : null,
           ratio: r.ratio || "3:4", framing: r.framing || "upper",
           published_at: r.published_at, created_at: r.created_at,
@@ -1470,6 +1548,18 @@ async function submitOneJob(env, job) {
     } else {
       // 一段型，或两段型的第二段：sunburst 精修
       const identity = [];
+      // 上传场景：只进第二段 / 一段型（第一段锚图不带）；R2 图先换 APIMart 链接。
+      let sceneUploadUrl = null;
+      if (job.scene_upload_id) {
+        const row = await env.DB.prepare(
+          `SELECT r2_key FROM scene_uploads WHERE id = ? AND user_id = ?`
+        ).bind(job.scene_upload_id, job.user_id).first();
+        if (!row) {
+          await failJob(env, job, "scene upload missing");
+          return;
+        }
+        sceneUploadUrl = await uploadR2ImageToApimart(env, row.r2_key);
+      }
       if (job.stage_count > 1 && job.stage_ref) {
         identity.push({ slot: "anchor", url: await uploadR2ImageToApimart(env, job.stage_ref) });
       } else {
@@ -1480,7 +1570,7 @@ async function submitOneJob(env, job) {
       call = buildGenerationCall({
         style, stage: job.stage_count > 1 ? 2 : 0, identity, pose, outfit,
         framing: job.framing || (pose ? "full" : "upper"), tier: job.tier,
-        scene, sceneStrong: !!job.scene_strong, expression, ratio,
+        scene, sceneStrong: !!job.scene_strong, sceneUploadUrl, expression, ratio,
       });
     }
     const taskId = await apimartSubmit(env, call);
@@ -1674,6 +1764,7 @@ export default {
     const needsAuth =
       path.startsWith("/api/characters") ||
       path.startsWith("/api/jobs") ||
+      path.startsWith("/api/scenes") ||
       path.startsWith("/api/outputs") ||
       path.startsWith("/api/gallery/") ||
       path.startsWith("/api/admin/") ||
@@ -1730,6 +1821,11 @@ export default {
       }
       if (path === "/api/outputs" && request.method === "GET") {
         const r = await listOutputs(env, user);
+        return reply(r.data, r.status);
+      }
+      // 自定义场景上传（2026-11-10）：POST /api/scenes（multipart）
+      if (path === "/api/scenes" && request.method === "POST") {
+        const r = await uploadScene(request, env, user);
         return reply(r.data, r.status);
       }
       // 投稿功能（2026-11-10）：投稿 / 撤回 / 举报 / 举报列表

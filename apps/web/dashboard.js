@@ -107,6 +107,8 @@ const state = {
   styleId: null,
   expressionId: null, // null = neutral (as in the photo; free, default)
   sceneId: null, // null = plain white background (free, default)
+  sceneUploadId: null, // user-uploaded scene (free; mutually exclusive with sceneId)
+  sceneUpload: null, // { id, previewUrl, width, height } of the uploaded scene photo
   poseId: null,
   outfitId: "own-clothes",
   framing: "bust", // UI value; sent to the API as "upper"
@@ -333,22 +335,69 @@ function renderStyles() {
 }
 
 /* ---------- scenes (live catalog; thumbnails generated with the pipeline) ---------- */
+/* Size rule (no-crop v1): the uploaded scene is a reference image — the model
+   recomposes it into the output ratio, so no cropping is needed. We only guard
+   extremes (wider than 3:1, short side < 256px) and warn when the upload's
+   orientation differs from the output ratio. */
 const SCENE_GROUP_LABELS = { daily: "Everyday", city: "City", travel: "Far away" };
 const SCENE_EMOJI = { cafe: "☕", street: "🏙️", park: "🌳", "living-room": "🛋️", office: "🏢", rooftop: "🌇", library: "📚", "night-market": "🏮", beach: "🏖️", "mountain-cabin": "🏔️", "snowy-street": "❄️", "train-carriage": "🚆" };
+const RATIO_ASPECTS = { "3:4": 3 / 4, "1:1": 1, "9:16": 9 / 16, "16:9": 16 / 9 };
+function aspectLabel(w, h) {
+  if (!w || !h) return "custom";
+  const g = (a, b) => (b ? g(b, a % b) : a);
+  const d = g(w, h);
+  const a = w / d, b = h / d;
+  if (a > 16 || b > 16) return `${(w / h).toFixed(2)}:1`;
+  return `${a}:${b}`;
+}
+function closestRatio(aspect) {
+  let best = "3:4", bestD = Infinity;
+  for (const [id, a] of Object.entries(RATIO_ASPECTS)) {
+    const d = Math.abs(Math.log(aspect / a));
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  return best;
+}
+function setRatio(id) {
+  state.ratio = id;
+  document.querySelectorAll("#ratioSeg .seg").forEach((x) => x.classList.toggle("active", x.dataset.val === id));
+  renderSummary(); renderScenes();
+}
 function renderScenes() {
   if (!catalog) { $("#sceneGroups").innerHTML = ""; return; }
   const scenes = catalog.scenes || [];
   const groups = {};
   for (const s of scenes) (groups[s.group] = groups[s.group] || []).push(s);
   const plainTile = `
-    <button class="scene-tile plain ${state.sceneId === null ? "active" : ""}" data-scene="">
+    <button class="scene-tile plain ${state.sceneId === null && !state.sceneUploadId ? "active" : ""}" data-scene="">
       <div class="art"><span class="scene-emoji">⬜</span></div>
       <div class="s-meta"><b>Plain white</b><span class="tag">sticker / avatar</span></div>
     </button>`;
+  const uploadTile = state.sceneUpload ? `
+    <button class="scene-tile upload active" data-scene-upload="1">
+      <div class="art"><img src="${escapeHtml(state.sceneUpload.previewUrl)}" alt="" loading="lazy" onerror="this.remove()"></div>
+      <div class="s-meta"><b>Your upload</b><span class="tag">${escapeHtml(aspectLabel(state.sceneUpload.width, state.sceneUpload.height))} · custom</span></div>
+    </button>` : `
+    <button class="scene-tile upload" data-scene-upload="1">
+      <div class="art"><span class="scene-emoji">➕</span></div>
+      <div class="s-meta"><b>Upload your own</b><span class="tag">jpg / png / webp</span></div>
+    </button>`;
+  let hint = "";
+  if (state.sceneUpload && state.sceneUpload.width && state.sceneUpload.height) {
+    const upAspect = state.sceneUpload.width / state.sceneUpload.height;
+    const outAspect = RATIO_ASPECTS[state.ratio] || 3 / 4;
+    const mismatch = (upAspect > 1) !== (outAspect > 1) || Math.abs(Math.log(upAspect / outAspect)) > 0.7;
+    if (mismatch) {
+      const upWord = upAspect > 1 ? "landscape" : upAspect < 1 ? "portrait" : "square";
+      const outWord = outAspect > 1 ? "landscape" : outAspect < 1 ? "portrait" : "square";
+      const closest = closestRatio(upAspect);
+      hint = `<div class="scene-hint">Your scene photo is ${upWord} ${aspectLabel(state.sceneUpload.width, state.sceneUpload.height)}, but the output is ${outWord} ${state.ratio} — the model will recompose the scene to fill the frame.${closest !== state.ratio ? ` <button class="link-btn" data-switch-ratio="${closest}">Switch output to ${closest}</button>` : ""}</div>`;
+    }
+  }
   $("#sceneGroups").innerHTML = `
     <div class="scene-group"><div class="g-name">Background</div>
-      <div class="scene-grid">${plainTile}</div>
-    </div>` + Object.entries(groups).map(([group, list]) => `
+      <div class="scene-grid">${plainTile}${uploadTile}</div>
+    </div>${hint}` + Object.entries(groups).map(([group, list]) => `
     <div class="scene-group"><div class="g-name">${escapeHtml(SCENE_GROUP_LABELS[group] || group)}</div>
       <div class="scene-grid">${list.map((s) => `
         <button class="scene-tile ${state.sceneId === s.id ? "active" : ""}" data-scene="${escapeHtml(s.id)}">
@@ -357,7 +406,57 @@ function renderScenes() {
         </button>`).join("")}</div>
     </div>`).join("");
   document.querySelectorAll("[data-scene]").forEach((b) =>
-    b.addEventListener("click", () => { state.sceneId = b.dataset.scene || null; renderScenes(); renderSummary(); }));
+    b.addEventListener("click", () => { state.sceneId = b.dataset.scene || null; state.sceneUploadId = null; state.sceneUpload = null; renderScenes(); renderSummary(); }));
+  document.querySelectorAll("[data-scene-upload]").forEach((b) =>
+    b.addEventListener("click", () => { const i = $("#sceneUploadInput"); if (i) i.click(); }));
+  document.querySelectorAll("[data-switch-ratio]").forEach((b) =>
+    b.addEventListener("click", () => setRatio(b.dataset.switchRatio)));
+}
+
+/* ---------- scene upload (POST /api/scenes; dimensions decoded in the browser) ---------- */
+function bindSceneUpload() {
+  const input = $("#sceneUploadInput");
+  if (!input) return;
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    const msg = $("#sceneUploadMsg");
+    const setMsg = (t) => { if (msg) msg.textContent = t || ""; };
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setMsg("That file type isn't supported — use a JPG, PNG or WebP photo.");
+    if (file.size <= 0 || file.size > 10 * 1024 * 1024) return setMsg("That photo is too big — 10 MB max.");
+    setMsg("Reading photo…");
+    let dims;
+    try {
+      dims = await new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("decode")); };
+        img.src = url;
+      });
+    } catch { return setMsg("Couldn't read that photo — try another file."); }
+    const longSide = Math.max(dims.width, dims.height), shortSide = Math.min(dims.width, dims.height);
+    if (longSide / shortSide > 3) return setMsg("That photo is too wide or tall — scenes can't be wider than 3:1.");
+    if (shortSide < 256) return setMsg("That photo is too small — use one at least 256px on the short side.");
+    setMsg("Uploading scene…");
+    const form = new FormData();
+    form.append("file", file);
+    form.append("width", String(dims.width));
+    form.append("height", String(dims.height));
+    const { ok, status, data } = await api("/api/scenes", { method: "POST", body: form });
+    if (!ok) {
+      setMsg(status === 400 && data && data.error === "bad_scene_ratio" ? "That photo is too wide or tall — scenes can't be wider than 3:1."
+        : status === 400 && data && data.error === "bad_scene_size" ? "That photo is too small — use one at least 256px on the short side."
+        : "Couldn't upload that scene — please try again.");
+      return;
+    }
+    state.sceneUploadId = data.scene_upload.id;
+    state.sceneUpload = { id: data.scene_upload.id, previewUrl: API_BASE + data.scene_upload.preview_url, width: data.scene_upload.width, height: data.scene_upload.height };
+    state.sceneId = null;
+    setMsg("");
+    renderScenes(); renderSummary();
+  });
 }
 
 /* ---------- expressions (live catalog; thumbnails generated with the pipeline) ---------- */
@@ -432,7 +531,9 @@ function renderSummary() {
   $("#sumCharacter").textContent = sel ? sel.name : "—";
   $("#sumStyle").textContent = style ? style.name_en : "—";
   $("#sumExpression").textContent = expression ? expression.name_en : "Neutral";
-  $("#sumScene").textContent = scene ? scene.name_en : "Plain white";
+  $("#sumScene").textContent = state.sceneUpload
+    ? `Your upload · ${aspectLabel(state.sceneUpload.width, state.sceneUpload.height)}`
+    : (scene ? scene.name_en : "Plain white");
   $("#sumPose").textContent = pose ? pose.name_en : "—";
   $("#sumOutfit").textContent = outfitLabel(state.outfitId);
   $("#sumFraming").textContent = state.framing === "bust" ? "Bust / upper body" : "Full body";
@@ -623,6 +724,7 @@ $("#generateBtn").addEventListener("click", async () => {
       expression_id: state.expressionId || null,
       scene_id: state.sceneId || null,
       scene_strong: state.sceneId ? true : false,
+      scene_upload_id: state.sceneUploadId || null,
       pose_id: state.poseId || null,
       outfit_id: state.outfitId || null,
       tier: state.tier,
@@ -661,6 +763,7 @@ bindSegmented("ratioSeg", "ratio");
 bindSegmented("framingSeg", "framing");
 bindSegmented("tierSeg", "tier");
 bindNewCharacterForm();
+bindSceneUpload();
 renderSummary();
 renderOverview();
 (async () => {

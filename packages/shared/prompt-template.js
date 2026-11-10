@@ -22,9 +22,12 @@ export function rangeLabel(nos) {
 // identity: [{ slot, url }]，第二段时只含一张锚图（slot "anchor"）。
 // pose: { desc_en, image } 或 null；outfit: { kind: "slot", group } / { id: "own-clothes" } / null。
 // scene: { id, fragment } 或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
+// sceneUploadUrl: 用户上传的场景图已换好的 URL 或 null（与预设 scene 互斥）。
+//   只进第二段 / 一段型的唯一调用（第一段锚图保持干净白底），且默认走强模式：
+//   照片只定义地方，不取人；模型按输出画幅重构场景。
 // expression: { id, fragment } 或 null；只进第二段 / 一段型的唯一调用。
 // ratio: 输出比例（"3:4" / "1:1" / "9:16" / "16:9"），直接作为 APIMart 的 size 参数。
-export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, expression = null, ratio = "3:4" }) {
+export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false, sceneUploadUrl = null, expression = null, ratio = "3:4" }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -43,6 +46,11 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
   if (pose) {
     image_urls.push(pose.image);
     poseNo = image_urls.length;
+  }
+  let sceneUploadNo = 0;
+  if (sceneUploadUrl && !isStage1) {
+    image_urls.push(sceneUploadUrl);
+    sceneUploadNo = image_urls.length;
   }
 
   const fullBody = !!pose || framing === "full";
@@ -90,6 +98,16 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
       lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
     }
   }
+  if (sceneUploadUrl && !isStage1) {
+    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, repainted in the same hand-drawn style as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
+    lines.push(`Ignore the plain white background of the pose reference image. Paint the background from Image ${sceneUploadNo}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+    if (pose) {
+      const sitting = String(pose.desc_en || "").startsWith("sitting");
+      lines.push(sitting
+        ? "The person sits on the ground or on a seat in the scene, body in contact with the seat or the ground, feet resting on the ground, with a soft contact shadow where the body meets the ground."
+        : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
+    }
+  }
   if (expression && !isStage1) {
     lines.push(`Expression: ${expression.fragment}. Keep the same face as the reference photos, only the expression changes.`);
   }
@@ -103,6 +121,6 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
     quality,
     n: 1,
     output_format: "png",
-    recipeVersion: `style-${style.id}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}`,
+    recipeVersion: `style-${style.id}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}${sceneUploadUrl ? "-scu-v1" : ""}`,
   };
 }

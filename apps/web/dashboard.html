@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DrawVox — Dashboard</title>
-<link rel="stylesheet" href="dashboard.css?v=20261110e">
+<link rel="stylesheet" href="dashboard.css?v=20261110f">
 </head>
 <body>
 <div class="shell">
@@ -86,8 +86,10 @@
           </div>
 
           <div class="step">
-            <div class="step-head"><span class="step-num">4</span><h2>Scene</h2><span class="step-hint">Free · scenes don't add credits</span></div>
+            <div class="step-head"><span class="step-num">4</span><h2>Scene</h2><span class="step-hint">Free · scenes don't add credits — or upload your own photo</span></div>
             <div class="scene-groups" id="sceneGroups"></div>
+            <input type="file" id="sceneUploadInput" accept="image/jpeg,image/png,image/webp" hidden>
+            <p class="muted" id="sceneUploadMsg"></p>
           </div>
 
           <div class="step">
@@ -251,6 +253,6 @@
 
   </main>
 </div>
-<script src="dashboard.js?v=20261110g"></script>
+<script src="dashboard.js?v=20261110h"></script>
 </body>
 </html>
