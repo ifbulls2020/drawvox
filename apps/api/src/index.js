@@ -399,6 +399,92 @@ const CATALOG = {
       "id": "style-decides",
       "name_en": "Let the style decide"
     }
+  ],
+  "scenes": [
+    {
+      "id": "cafe",
+      "group": "daily",
+      "name_cn": "咖啡馆",
+      "name_en": "Café",
+      "fragment": "a cozy café interior with wooden tables, warm hanging lamps, a window with soft daylight, cups and small plants on the tables"
+    },
+    {
+      "id": "street",
+      "group": "daily",
+      "name_cn": "街头",
+      "name_en": "Street",
+      "fragment": "a quiet city street with small shopfronts, a sidewalk and soft morning light, simple buildings behind"
+    },
+    {
+      "id": "park",
+      "group": "daily",
+      "name_cn": "公园",
+      "name_en": "Park",
+      "fragment": "a sunny park with a green lawn, leafy trees, a winding path and a wooden bench, warm afternoon light"
+    },
+    {
+      "id": "living-room",
+      "group": "daily",
+      "name_cn": "家中客厅",
+      "name_en": "Living room",
+      "fragment": "a warm living room with a sofa, a rug, a bookshelf and a window with soft daylight"
+    },
+    {
+      "id": "office",
+      "group": "city",
+      "name_cn": "办公室",
+      "name_en": "Office",
+      "fragment": "a bright modern office with desks, green plants and large windows, soft daylight"
+    },
+    {
+      "id": "rooftop",
+      "group": "city",
+      "name_cn": "屋顶天台",
+      "name_en": "Rooftop",
+      "fragment": "a city rooftop terrace at golden hour, skyline behind, warm sunset light and a gentle breeze"
+    },
+    {
+      "id": "library",
+      "group": "city",
+      "name_cn": "图书馆",
+      "name_en": "Library",
+      "fragment": "a quiet library with tall wooden bookshelves, warm reading lamps and soft window light"
+    },
+    {
+      "id": "night-market",
+      "group": "city",
+      "name_cn": "夜市",
+      "name_en": "Night market",
+      "fragment": "a lively night market street with glowing lanterns, food stalls and warm evening lights"
+    },
+    {
+      "id": "beach",
+      "group": "travel",
+      "name_cn": "海边",
+      "name_en": "Beach",
+      "fragment": "a sunny beach with soft sand, gentle waves and a pale blue sky, bright seaside light"
+    },
+    {
+      "id": "mountain-cabin",
+      "group": "travel",
+      "name_cn": "山间小屋",
+      "name_en": "Mountain cabin",
+      "fragment": "a mountain clearing with pine trees and a small wooden cabin, soft mountain light and calm air"
+    },
+    {
+      "id": "snowy-street",
+      "group": "travel",
+      "name_cn": "雪夜街道",
+      "name_en": "Snowy street",
+      "fragment": "a snowy street at night with falling snowflakes, warm glowing windows and street lamps"
+    },
+    {
+      "id": "train-carriage",
+      "group": "travel",
+      "name_cn": "火车车厢",
+      "name_en": "Train carriage",
+      "fragment": "a train carriage interior with large windows, green fields passing by outside, soft daylight"
+    }
   ]
 };
 const json = (data, status = 200, extraHeaders = {}) =>
@@ -744,6 +830,12 @@ function findOutfit(outfitId) {
   return undefined;
 }
 
+// 场景：第五个正交选择器（2026-11-10）。null / "plain" = 纯白底（默认）。
+function findScene(sceneId) {
+  if (!sceneId || sceneId === "plain") return null;
+  return CATALOG.scenes.find((s) => s.id === sceneId) || undefined;
+}
+
 // ---- APIMart 客户端（Worker 内直调，密钥只读 env.APIMART_API_KEY） ----
 
 function apimartError(prefix, status, data) {
@@ -812,7 +904,9 @@ function rangeLabel(nos) {
 
 // stage: 1 = 两段型的第一段（flare 出身份锚图）；2 = 两段型的第二段；0 = 一段型。
 // identity: 已换好 URL 的身份图列表 [{ slot, url }]；stage 2 时只含一张锚图。
-function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier }) {
+// scene: 场景对象或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
+// 两段型的第一段不带场景（锚图保持干净白底）；场景只进第二段 / 一段型的唯一调用。
+function buildGenerationCall({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -865,6 +959,19 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
   } else if (outfit && outfit.id === "own-clothes") {
     lines.push("Outfit: keep the clothes from the reference photos.");
   }
+  if (scene && !isStage1) {
+    if (sceneStrong) {
+      lines.push(`Ignore the plain white background of the pose reference image. Paint the background as: ${scene.fragment}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+      if (pose) {
+        const sitting = String(pose.desc_en || "").startsWith("sitting");
+        lines.push(sitting
+          ? "The person sits on the ground or on a seat in the scene, body in contact with the seat or the ground, feet resting on the ground, with a soft contact shadow where the body meets the ground."
+          : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
+      }
+    } else {
+      lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
+    }
+  }
   lines.push("No text, no watermark.");
   return { model, prompt: lines.join("\n"), image_urls, size: "3:4", resolution, quality, n: 1, output_format: "png" };
 }
@@ -884,6 +991,8 @@ function publicJob(row, output) {
     stage_count: row.stage_count,
     status: row.status,
     points_cost: row.points_cost,
+    scene_id: row.scene_id || null,
+    scene_strong: row.scene_strong ? true : false,
     error: row.error || null,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -902,6 +1011,8 @@ async function createJob(request, env, user) {
   const outfitId = body.outfit_id ? String(body.outfit_id) : null;
   const tier = body.tier ? String(body.tier) : "standard";
   const framing = body.framing ? String(body.framing) : null;
+  const sceneId = body.scene_id ? String(body.scene_id) : null;
+  const sceneStrong = body.scene_strong === true;
   if (!characterId || !styleId) return { data: { error: "invalid_input" }, status: 400 };
   if (tier !== "standard" && tier !== "hd") return { data: { error: "invalid_tier" }, status: 400 };
   if (framing && framing !== "upper" && framing !== "full") return { data: { error: "invalid_framing" }, status: 400 };
@@ -919,6 +1030,8 @@ async function createJob(request, env, user) {
     outfit = findOutfit(outfitId);
     if (outfit === undefined) return { data: { error: "invalid_outfit" }, status: 400 };
   }
+  const scene = findScene(sceneId);
+  if (scene === undefined) return { data: { error: "invalid_scene" }, status: 400 };
 
   const character = await getOwnCharacter(env, user, characterId);
   if (!character) return { data: { error: "not_found" }, status: 404 };
@@ -951,11 +1064,12 @@ async function createJob(request, env, user) {
   const effectiveFraming = framing || (pose ? "full" : "upper");
   const jobId = newId();
   const t = now();
+  const recipeVersion = scene ? `style-${styleId}-scene-v1` : `style-${styleId}-v0`;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`
-    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, `style-${styleId}-v0`, t, t),
+      `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`
+    ).bind(jobId, user.id, characterId, styleId, poseId, outfitId, tier, effectiveFraming, style.stage_count, cost, recipeVersion, scene ? scene.id : null, sceneStrong ? 1 : 0, t, t),
     env.DB.prepare(
       `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
        VALUES (?, ?, ?, 'generate', ?, NULL, ?, ?)`
@@ -966,7 +1080,8 @@ async function createJob(request, env, user) {
       job: {
         id: jobId, character_id: characterId, style_id: styleId, pose_id: poseId, outfit_id: outfitId,
         tier, framing: effectiveFraming, stage: 1, stage_count: style.stage_count, status: "queued",
-        points_cost: cost, error: null, created_at: t, updated_at: t, finished_at: null,
+        points_cost: cost, scene_id: scene ? scene.id : null, scene_strong: sceneStrong,
+        error: null, created_at: t, updated_at: t, finished_at: null,
       },
       balance: balance - cost,
     },
@@ -1078,6 +1193,11 @@ async function submitOneJob(env, job) {
   }
   const pose = job.pose_id ? (findPose(job.pose_id) || {}).pose : null;
   const outfit = findOutfit(job.outfit_id);
+  const scene = findScene(job.scene_id);
+  if (scene === undefined) {
+    await failJob(env, job, `unknown scene ${job.scene_id}`);
+    return;
+  }
 
   const { results: photoRows } = await env.DB.prepare(
     `SELECT slot, r2_key FROM photos WHERE character_id = ?`
@@ -1099,7 +1219,7 @@ async function submitOneJob(env, job) {
       }
       call = buildGenerationCall({
         style, stage: 1, identity, pose: null, outfit: null,
-        framing: "upper", tier: job.tier,
+        framing: "upper", tier: job.tier, scene: null,
       });
     } else {
       // 一段型，或两段型的第二段：sunburst 精修
@@ -1114,6 +1234,7 @@ async function submitOneJob(env, job) {
       call = buildGenerationCall({
         style, stage: job.stage_count > 1 ? 2 : 0, identity, pose, outfit,
         framing: job.framing || (pose ? "full" : "upper"), tier: job.tier,
+        scene, sceneStrong: !!job.scene_strong,
       });
     }
     const taskId = await apimartSubmit(env, call);

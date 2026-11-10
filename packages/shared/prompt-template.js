@@ -1,8 +1,9 @@
 // 提示词模板拼装 —— 确定性、零 LLM（硬约束，见 MVP 计划 §4）
-// 输入顺序固定：画风图第一（定调）→ 身份（锚图/原图组）第二 → 姿势第三 → 服装第四。
+// 输入顺序固定：画风图第一（定调）→ 身份（锚图/原图组）第二 → 姿势第三 → 服装第四 → 场景第五。
 // 每张参考图在模板里有固定角色说明段落；同画风永远用同配方，不临场改词。
 // Worker（apps/api/src/index.js 的 buildGenerationCall）是这份配方的运行版，
 // 两边改动时同步。画风配方文字取自 catalog.js 各画风的 traits 字段。
+// 场景（2026-11-10）：只进第二段 / 一段型的唯一调用，第一段 flare 不带场景（锚图干净白底）。
 // 模型/质量/分辨率映射（设计 §5，实测脚本见 ~/workspace/apimart-test/）：
 //   一段型：sunburst；两段型第一段 flare（medium）出锚图，第二段 sunburst 精修；
 //   standard 档 medium + 1k；hd 档 high + 2k。
@@ -18,7 +19,8 @@ export function rangeLabel(nos) {
 // stage: 1 = 两段型的第一段（flare 出身份锚图）；2 = 两段型的第二段；0 = 一段型。
 // identity: [{ slot, url }]，第二段时只含一张锚图（slot "anchor"）。
 // pose: { desc_en, image } 或 null；outfit: { kind: "slot", group } / { id: "own-clothes" } / null。
-export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier }) {
+// scene: { id, fragment } 或 null；sceneStrong: true 时加"空间主导权 + 落地"强化句。
+export function buildGenerationRequest({ style, stage, identity, pose, outfit, framing, tier, scene = null, sceneStrong = false }) {
   const isStage1 = stage === 1 && style.stage_count > 1;
   const model = isStage1 ? "gpt-image-2.5-flare" : "gpt-image-2.5-sunburst";
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
@@ -71,6 +73,19 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
   } else if (outfit && outfit.id === "own-clothes") {
     lines.push("Outfit: keep the clothes from the reference photos.");
   }
+  if (scene && !isStage1) {
+    if (sceneStrong) {
+      lines.push(`Ignore the plain white background of the pose reference image. Paint the background as: ${scene.fragment}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+      if (pose) {
+        const sitting = String(pose.desc_en || "").startsWith("sitting");
+        lines.push(sitting
+          ? "The person sits on the ground or on a seat in the scene, body in contact with the seat or the ground, feet resting on the ground, with a soft contact shadow where the body meets the ground."
+          : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
+      }
+    } else {
+      lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
+    }
+  }
   lines.push("No text, no watermark.");
   return {
     model,
@@ -81,6 +96,6 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
     quality,
     n: 1,
     output_format: "png",
-    recipeVersion: `style-${style.id}-v0`,
+    recipeVersion: scene ? `style-${style.id}-scene-v1` : `style-${style.id}-v0`,
   };
 }

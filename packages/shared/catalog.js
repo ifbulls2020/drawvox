@@ -74,3 +74,27 @@ export const OUTFIT_DEFAULTS = [
   { id: "own-clothes", name_en: "Keep the clothes from my photo" },
   { id: "style-decides", name_en: "Let the style decide" },
 ];
+
+// 场景：第五个正交选择器（2026-11-10 场景设计调研定版）。
+// 首发 12 个，3 组 × 4 个；每个场景 = 一段固定提示词碎片（确定性模板，无 LLM）。
+// 碎片用"手绘语言"写（插画背景、与所选画风同一渲染方式），禁止写实摄影描述，
+// 否则手绘人物 + 写实背景会画风打架。光线描述写进碎片，防人与景光线打架。
+// 注意：Worker（apps/api/src/index.js）有一份内联副本，改这里后须同步那份再部署。
+// "plain" 不是场景 id：不传 scene_id 即纯白底（贴纸/头像用途）。
+export const SCENES = [
+  // 日常
+  { id: "cafe", group: "daily", name_cn: "咖啡馆", name_en: "Café", fragment: "a cozy café interior with wooden tables, warm hanging lamps, a window with soft daylight, cups and small plants on the tables" },
+  { id: "street", group: "daily", name_cn: "街头", name_en: "Street", fragment: "a quiet city street with small shopfronts, a sidewalk and soft morning light, simple buildings behind" },
+  { id: "park", group: "daily", name_cn: "公园", name_en: "Park", fragment: "a sunny park with a green lawn, leafy trees, a winding path and a wooden bench, warm afternoon light" },
+  { id: "living-room", group: "daily", name_cn: "家中客厅", name_en: "Living room", fragment: "a warm living room with a sofa, a rug, a bookshelf and a window with soft daylight" },
+  // 城市
+  { id: "office", group: "city", name_cn: "办公室", name_en: "Office", fragment: "a bright modern office with desks, green plants and large windows, soft daylight" },
+  { id: "rooftop", group: "city", name_cn: "屋顶天台", name_en: "Rooftop", fragment: "a city rooftop terrace at golden hour, skyline behind, warm sunset light and a gentle breeze" },
+  { id: "library", group: "city", name_cn: "图书馆", name_en: "Library", fragment: "a quiet library with tall wooden bookshelves, warm reading lamps and soft window light" },
+  { id: "night-market", group: "city", name_cn: "夜市", name_en: "Night market", fragment: "a lively night market street with glowing lanterns, food stalls and warm evening lights" },
+  // 远方
+  { id: "beach", group: "travel", name_cn: "海边", name_en: "Beach", fragment: "a sunny beach with soft sand, gentle waves and a pale blue sky, bright seaside light" },
+  { id: "mountain-cabin", group: "travel", name_cn: "山间小屋", name_en: "Mountain cabin", fragment: "a mountain clearing with pine trees and a small wooden cabin, soft mountain light and calm air" },
+  { id: "snowy-street", group: "travel", name_cn: "雪夜街道", name_en: "Snowy street", fragment: "a snowy street at night with falling snowflakes, warm glowing windows and street lamps" },
+  { id: "train-carriage", group: "travel", name_cn: "火车车厢", name_en: "Train carriage", fragment: "a train carriage interior with large windows, green fields passing by outside, soft daylight" },
+];
