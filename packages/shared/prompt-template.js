@@ -33,6 +33,15 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
   const resolution = tier === "hd" ? "2k" : "1k";
 
+  // Photo styles (group FI): same recipe, photographic language instead of
+  // drawing language. Marker is the style id prefix (group "FI").
+  const isPhoto = style.group === "FI" || style.id.startsWith("FI-");
+  const drawVerb = isPhoto ? "Photograph" : "Draw";
+  const drawVerbLow = isPhoto ? "photograph" : "draw";
+  const styleNoun = isPhoto ? "photographic style" : "drawing style";
+  const styleKind = isPhoto ? "photographic style" : "hand-drawn style";
+  const styleOnly = isPhoto ? "photographic look" : "drawing language";
+
   const image_urls = [];
   let styleNo = 0;
   if (style.needsRefImage) {
@@ -56,28 +65,28 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
   const fullBody = !!pose || framing === "full";
   const lines = [];
   if (style.needsRefImage) {
-    lines.push(`${styleRef} = TARGET STYLE only (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits} Do not copy ${styleRef}'s subject, hairstyle, clothing, hand pose or composition — only its drawing language.`);
+    lines.push(`${styleRef} = TARGET STYLE only (${styleKind} ${style.id}, ${style.name_en}): ${style.traits} Do not copy ${styleRef}'s subject, hairstyle, clothing, hand pose or composition — only its ${styleOnly}.`);
   } else {
-    lines.push(`TARGET STYLE (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits}`);
+    lines.push(`TARGET STYLE (${styleKind} ${style.id}, ${style.name_en}): ${style.traits}`);
   }
 
   if (isStage1) {
     const slots = identity.map((x) => x.slot).join(", ");
-    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Draw this person as a hand-drawn character illustration in the ${style.id} style. Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
+    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). ${isPhoto ? "Photograph this person in the photographic style of " + style.id : "Draw this person as a hand-drawn character illustration in the " + style.id + " style"}. Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
     lines.push("Upper-body portrait.");
   } else if (stage === 2) {
     lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): the stage-1 portrait of the same person. Do not copy ${rangeLabel(identityNos)}'s rendering or composition.`);
     if (pose) {
-      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT ${isPhoto ? "include" : "draw"} the mannequin itself: no joint circles, no blank cross face, no doll body — ${drawVerbLow} a real person with a face and hair.`);
     }
-    lines.push(`Redraw the person from ${rangeLabel(identityNos)} completely in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY in this redraw.${fullBody ? (pose ? " Draw them full body in that exact pose, in the style of " + styleRef + "." : " Draw them full body, in the style of " + styleRef + ".") : " Draw them as an upper-body portrait, in the style of " + styleRef + "."}`);
+    lines.push(`${isPhoto ? "Photograph the person from " + rangeLabel(identityNos) + " again, completely in the photographic style of " + styleRef + ". STYLE IS THE TOP PRIORITY in this shot." : "Redraw the person from " + rangeLabel(identityNos) + " completely in the drawing style of " + styleRef + ". STYLE IS THE TOP PRIORITY in this redraw."}${fullBody ? (pose ? " " + drawVerb + " them full body in that exact pose, in the style of " + styleRef + "." : " " + drawVerb + " them full body, in the style of " + styleRef + ".") : " " + drawVerb + " them as an upper-body portrait, in the style of " + styleRef + "."}`);
   } else {
     const slots = identity.map((x) => x.slot).join(", ");
     lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
     if (pose) {
-      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT ${isPhoto ? "include" : "draw"} the mannequin itself: no joint circles, no blank cross face, no doll body — ${drawVerbLow} a real person with a face and hair.`);
     }
-    lines.push(`Draw the person from ${rangeLabel(identityNos)}${fullBody ? (pose ? " full body in that exact pose" : " full body") : " as an upper-body portrait"} in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY.`);
+    lines.push(`${drawVerb} the person from ${rangeLabel(identityNos)}${fullBody ? (pose ? " full body in that exact pose" : " full body") : " as an upper-body portrait"} in the ${styleNoun} of ${styleRef}. ${isPhoto ? "Photorealistic. " : ""}STYLE IS THE TOP PRIORITY.`);
   }
 
   if (outfit && outfit.kind === "slot") {
@@ -87,7 +96,7 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
   }
   if (scene && !isStage1) {
     if (sceneStrong) {
-      lines.push(`Ignore the plain white background of the pose reference image. Paint the background as: ${scene.fragment}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+      lines.push(`Ignore the plain white background of the pose reference image. ${isPhoto ? "Render" : "Paint"} the background as: ${scene.fragment}, in the same ${styleNoun} as the person, with the light coming from the same direction as the light on the person.`);
       if (pose) {
         const sitting = String(pose.desc_en || "").startsWith("sitting");
         lines.push(sitting
@@ -95,12 +104,12 @@ export function buildGenerationRequest({ style, stage, identity, pose, outfit, f
           : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
       }
     } else {
-      lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
+      lines.push(`Background: ${scene.fragment}, ${isPhoto ? "shot" : "painted"} in the same ${styleNoun} as the person.`);
     }
   }
   if (sceneUploadUrl && !isStage1) {
-    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, repainted in the same hand-drawn style as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
-    lines.push(`Ignore the plain white background of the pose reference image. Paint the background from Image ${sceneUploadNo}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, ${isPhoto ? "re-shot" : "repainted"} in the same ${styleNoun} as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
+    lines.push(`Ignore the plain white background of the pose reference image. ${isPhoto ? "Render" : "Paint"} the background from Image ${sceneUploadNo}, in the same ${styleNoun} as the person, with the light coming from the same direction as the light on the person.`);
     if (pose) {
       const sitting = String(pose.desc_en || "").startsWith("sitting");
       lines.push(sitting

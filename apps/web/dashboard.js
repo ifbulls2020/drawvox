@@ -63,7 +63,8 @@ async function loadCatalog() {
   const { ok, data } = await api("/api/catalog");
   if (ok && data && Array.isArray(data.styles)) {
     catalog = data;
-    if (!catalog.styles.find((s) => s.id === state.styleId)) state.styleId = catalog.styles[0].id;
+    if (!findStyle(state.styleId)) selectStyle(catalog.styles[0].id, { render: false });
+    else { state.styleTab = styleTabOf(findStyle(state.styleId)); state.styleByTab[state.styleTab] = state.styleId; }
     const firstGroup = Object.values(catalog.pose_groups || {})[0] || [];
     if (!findPose(state.poseId) && firstGroup.length) state.poseId = firstGroup[0].id;
   } else {
@@ -84,6 +85,19 @@ async function loadJobsOutputs() {
 
 /* ---------- catalog lookups ---------- */
 const findStyle = (id) => (catalog && catalog.styles.find((s) => s.id === id)) || null;
+const isPhotoStyle = (s) => !!(s && s.group === "FI");
+const styleTabOf = (s) => (isPhotoStyle(s) ? "photo" : "anime");
+// Central place to change the selected style: keeps the tab in sync and
+// remembers the last pick per tab. render=false for load/remix, which render later.
+function selectStyle(id, { render = true } = {}) {
+  const s = findStyle(id);
+  if (!s) return false;
+  state.styleId = s.id;
+  state.styleTab = styleTabOf(s);
+  state.styleByTab[state.styleTab] = s.id;
+  if (render) { renderStyles(); renderSummary(); }
+  return true;
+}
 function findPose(id) {
   if (!catalog || !id) return null;
   for (const [group, poses] of Object.entries(catalog.pose_groups || {})) {
@@ -105,6 +119,8 @@ const POINTS = { standard: 2, extraStage: 2, hd: 8 }; // MVP plan §5 / packages
 const state = {
   characterId: null,
   styleId: null,
+  styleTab: "anime", // "anime" = hand-drawn FA–FH, "photo" = realistic FI
+  styleByTab: { anime: null, photo: null }, // last pick per tab, so switching never loses a choice
   expressionId: null, // null = neutral (as in the photo; free, default)
   sceneId: null, // null = plain white background (free, default)
   sceneUploadId: null, // user-uploaded scene (free; mutually exclusive with sceneId)
@@ -319,13 +335,30 @@ function bindNewCharacterForm() {
 }
 
 /* ---------- styles / poses / outfits (live catalog, Phase 2 2c) ---------- */
+/* Style picker is split into Anime (hand-drawn FA–FH) / Realistic (photo FI)
+   tabs (2026-11-11). Each tab remembers its last pick; the hint line switches
+   with the tab. Tab clicks are delegated (one listener, set up once below) —
+   renderStyles only refreshes counts, active state, hint and the grid. */
 function renderStyles() {
   if (!catalog) {
     $("#styleGrid").innerHTML = catalogError
       ? `<p class="muted">Couldn't load the style catalog — please refresh the page.</p>` : "";
     return;
   }
-  $("#styleGrid").innerHTML = catalog.styles.map((s) => `
+  const anime = catalog.styles.filter((s) => !isPhotoStyle(s));
+  const photo = catalog.styles.filter(isPhotoStyle);
+  const counts = { anime: anime.length, photo: photo.length };
+  document.querySelectorAll("#styleTabs [data-count]").forEach((el) => {
+    el.textContent = `(${counts[el.dataset.count] || 0})`;
+  });
+  document.querySelectorAll("#styleTabs .seg").forEach((b) =>
+    b.classList.toggle("active", b.dataset.tab === state.styleTab));
+  const hint = $("#styleHint");
+  if (hint) hint.textContent = state.styleTab === "photo"
+    ? "Realistic photo styles — shot like a camera, not drawn"
+    : "Detailed = looks more like you · Flat = stronger style, less likeness";
+  const visible = state.styleTab === "photo" ? photo : anime;
+  $("#styleGrid").innerHTML = visible.map((s) => `
     <button class="style-tile ${state.styleId === s.id ? "active" : ""}" data-style="${s.id}">
       <div class="art ${typeClass(s.type)}">${escapeHtml(s.id)}${s.refImage
         ? `<img src="${escapeHtml(s.refImage)}" alt="" loading="lazy" onerror="this.remove()">`
@@ -335,8 +368,17 @@ function renderStyles() {
       </div>
     </button>`).join("");
   document.querySelectorAll("[data-style]").forEach((b) =>
-    b.addEventListener("click", () => { state.styleId = b.dataset.style; renderStyles(); renderSummary(); }));
+    b.addEventListener("click", () => selectStyle(b.dataset.style)));
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#styleTabs .seg");
+  if (!b || state.styleTab === b.dataset.tab) return;
+  state.styleTab = b.dataset.tab;
+  const remembered = state.styleByTab[state.styleTab];
+  const first = catalog.styles.find((s) => styleTabOf(s) === state.styleTab);
+  state.styleId = (remembered && findStyle(remembered)) ? remembered : (first ? first.id : null);
+  renderStyles(); renderSummary();
+});
 
 /* ---------- scenes (live catalog; thumbnails generated with the pipeline) ---------- */
 /* Size rule (no-crop v1): the uploaded scene is a reference image — the model
@@ -699,7 +741,7 @@ function outputCard(o) {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-reroll]");
   if (!b) return;
-  if (findStyle(b.dataset.reroll)) { state.styleId = b.dataset.reroll; renderStyles(); renderSummary(); }
+  selectStyle(b.dataset.reroll);
   goto("create");
 });
 
@@ -742,7 +784,7 @@ function applyRemixParams() {
     recipe = Object.fromEntries(q.entries());
   }
   let applied = false;
-  if (recipe.style && findStyle(recipe.style)) { state.styleId = recipe.style; applied = true; }
+  if (recipe.style && selectStyle(recipe.style, { render: false })) { applied = true; }
   if (recipe.expression && (catalog.expressions || []).some((x) => x.id === recipe.expression)) { state.expressionId = recipe.expression; applied = true; }
   if (recipe.scene && findScene(recipe.scene)) { state.sceneId = recipe.scene; applied = true; }
   if (recipe.pose && findPose(recipe.pose)) { state.poseId = recipe.pose; applied = true; }

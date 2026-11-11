@@ -295,6 +295,240 @@ const CATALOG = {
       "tested": null,
       "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FH/FH-043.webp",
       "traits": "暖象牙色纤维旧纸底；深普鲁士蓝与灰珊瑚红限色双色套印；大量纸白留白与大面积负空间；手绘轮廓、蚀刻排线、断续干笔、粗颗粒半调网点、点描与平涂墨块塑形；墨色浓淡不均、磨损边缘、纸纹透出、轻微双色套印错位与局部掉墨；构图简洁疏朗，主体突出，背景层叠概括；20世纪中期复古旅行宣传插画与私人速写怀旧文学感"
+    },
+    {
+      "id": "FI-005",
+      "legacy": "336",
+      "name_en": "Nike Dynamic Athletic Action & Dramatic Contrast Photography",
+      "artist": "Nike / 耐克",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-005.webp",
+      "traits": "运动品牌高对比高动态广告摄影"
+    },
+    {
+      "id": "FI-007",
+      "legacy": "338",
+      "name_en": "Gucci 1970s Vintage Glamour Cinematic Editorial Photography",
+      "artist": "Gucci / 古驰",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-007.webp",
+      "traits": "意大利奢侈品牌1970年代复古时尚大片"
+    },
+    {
+      "id": "FI-008",
+      "legacy": "339",
+      "name_en": "Jacquemus French Riviera Sun-Drenched Minimal Fashion Photography",
+      "artist": "Jacquemus / 雅克慕斯",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-008.webp",
+      "traits": "法国极简阳光时装大片摄影"
+    },
+    {
+      "id": "FI-010",
+      "legacy": "341",
+      "name_en": "Vogue Haute Couture Dramatic Lighting Fashion Editorial",
+      "artist": "Vogue / 时尚杂志",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-010.webp",
+      "traits": "国际高级时装大片与戏剧光影杂志"
+    },
+    {
+      "id": "FI-011",
+      "legacy": "342",
+      "name_en": "Kinfolk Slow-Living Low-Saturation Natural Light Photography",
+      "artist": "Kinfolk",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-011.webp",
+      "traits": "低饱和慢生活方式独立杂志摄影"
+    },
+    {
+      "id": "FI-013",
+      "legacy": "344",
+      "name_en": "i-D Raw Youth Subculture Direct-Flash Portrait Photography",
+      "artist": "i-D",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-013.webp",
+      "traits": "英国青年街头亚文化硬直闪肖像杂志"
+    },
+    {
+      "id": "FI-016",
+      "legacy": "347",
+      "name_en": "Annie Leibovitz Cinematic Staged Narrative Portrait Photography",
+      "artist": "Annie Leibovitz / 安妮·莱博维茨",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-016.webp",
+      "traits": "美国电影感置景与叙事肖像摄影大师"
+    },
+    {
+      "id": "FI-017",
+      "legacy": "348",
+      "name_en": "Richard Avedon Stark White Studio Pure Black-and-White Portrait",
+      "artist": "Richard Avedon / 理查德·阿维顿",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-017.webp",
+      "traits": "美国无缝纯白影棚纯黑白肖像摄影大师"
+    },
+    {
+      "id": "FI-019",
+      "legacy": "350",
+      "name_en": "Helmut Newton High-Contrast Bold Monochrome Seductive Noir",
+      "artist": "Helmut Newton / 赫尔穆特·牛顿",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-019.webp",
+      "traits": "德裔澳大利亚黑白高反差冷艳时尚摄影大师"
+    },
+    {
+      "id": "FI-020",
+      "legacy": "351",
+      "name_en": "Steve McCurry Saturated Soulful Humanist Cultural Portrait",
+      "artist": "Steve McCurry / 史蒂夫·麦凯瑞",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-020.webp",
+      "traits": "美国国家地理人文摄影大师，代表作：《阿富汗少女》"
+    },
+    {
+      "id": "FI-021",
+      "legacy": "352",
+      "name_en": "Martin Parr Saturated Direct-Flash Satirical Everyday Documentary",
+      "artist": "Martin Parr / 马丁·帕尔",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-021.webp",
+      "traits": "英国高饱和直闪讽刺日常纪实摄影大师，玛格南图片社成员"
+    },
+    {
+      "id": "FI-023",
+      "legacy": "354",
+      "name_en": "Saul Leiter Poetic Rainy Street & Window Reflection Color Photography",
+      "artist": "Saul Leiter / 索尔·莱特",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-023.webp",
+      "traits": "美国诗意街头倒影与彩色胶片摄影先驱，代表作：《Early Color》"
+    },
+    {
+      "id": "FI-024",
+      "legacy": "355",
+      "name_en": "Slim Aarons Luxurious Poolside Resort & Villa High-Society Photography",
+      "artist": "Slim Aarons / 斯利姆·亚伦斯",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-024.webp",
+      "traits": "美国复古名流度假摄影大师，代表作：《池畔闲谈》(Poolside Gossip)"
+    },
+    {
+      "id": "FI-025",
+      "legacy": "356",
+      "name_en": "Daido Moriyama Grainy High-Contrast Noir Street Photography",
+      "artist": "Daido Moriyama / 森山大道",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-025.webp",
+      "traits": "日本粗颗粒高反差黑白街头摄影大师，代表作：《野犬》《新宿》"
+    },
+    {
+      "id": "FI-027",
+      "legacy": "358",
+      "name_en": "Wes Anderson Pastel Symmetry & Retro Whimsical Cinematic Aesthetic",
+      "artist": "Wes Anderson / 韦斯·安德森",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-027.webp",
+      "traits": "美国对称美学与马卡龙色调电影导演，代表作：《布达佩斯大饭店》《月升王国》"
+    },
+    {
+      "id": "FI-028",
+      "legacy": "359",
+      "name_en": "Wong Kar-wai Hong Kong Retro Neon Glow Atmospheric Cinematic Mood",
+      "artist": "Wong Kar-wai / 王家卫",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-028.webp",
+      "traits": "中国香港复古港风与霓虹光影电影导演，代表作：《花样年华》《重庆森林》《堕落天使》"
+    },
+    {
+      "id": "FI-029",
+      "legacy": "360",
+      "name_en": "Stanley Kubrick One-Point Perspective Cold Symmetrical Sci-Fi Cinema",
+      "artist": "Stanley Kubrick / 斯坦利·库布里克",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-029.webp",
+      "traits": "美国一点透视与冷峻理性科幻电影导演，代表作：《2001太空漫游》《闪灵》"
+    },
+    {
+      "id": "FI-032",
+      "legacy": "363",
+      "name_en": "iPhone 17 Candid Everyday Snapshot Photography",
+      "artist": "iPhone 17 随手拍 / iPhone 17 Snapshot",
+      "group": "FI",
+      "type": "photo",
+      "stage_count": 1,
+      "needsRefImage": true,
+      "tested": null,
+      "refImage": "https://raw.githubusercontent.com/yang0/handraw-style/master/images/individual/FI/FI-032.webp",
+      "traits": "手机随手拍、自然光、生活感、真实不修饰、抓拍瞬间。"
     }
   ],
   "style_backups": [
@@ -1192,6 +1426,15 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
   const quality = isStage1 ? "medium" : tier === "hd" ? "high" : "medium";
   const resolution = tier === "hd" ? "2k" : "1k";
 
+  // Photo styles (group FI): same recipe, photographic language instead of
+  // drawing language. Marker is the style id prefix (group "FI").
+  const isPhoto = style.group === "FI" || style.id.startsWith("FI-");
+  const drawVerb = isPhoto ? "Photograph" : "Draw";
+  const drawVerbLow = isPhoto ? "photograph" : "draw";
+  const styleNoun = isPhoto ? "photographic style" : "drawing style";
+  const styleKind = isPhoto ? "photographic style" : "hand-drawn style";
+  const styleOnly = isPhoto ? "photographic look" : "drawing language";
+
   const image_urls = [];
   let styleNo = 0;
   if (style.needsRefImage) {
@@ -1214,29 +1457,29 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
 
   const lines = [];
   if (style.needsRefImage) {
-    lines.push(`${styleRef} = TARGET STYLE only (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits} Do not copy ${styleRef}'s subject, hairstyle, clothing, hand pose or composition — only its drawing language.`);
+    lines.push(`${styleRef} = TARGET STYLE only (${styleKind} ${style.id}, ${style.name_en}): ${style.traits} Do not copy ${styleRef}'s subject, hairstyle, clothing, hand pose or composition — only its ${styleOnly}.`);
   } else {
-    lines.push(`TARGET STYLE (hand-drawn style ${style.id}, ${style.name_en}): ${style.traits}`);
+    lines.push(`TARGET STYLE (${styleKind} ${style.id}, ${style.name_en}): ${style.traits}`);
   }
 
   const fullBody = !!pose || framing === "full";
   if (isStage1) {
     const slots = identity.map((x) => x.slot).join(", ");
-    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Draw this person as a hand-drawn character illustration in the ${style.id} style. Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
+    lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). ${isPhoto ? "Photograph this person in the photographic style of " + style.id : "Draw this person as a hand-drawn character illustration in the " + style.id + " style"}. Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
     lines.push("Upper-body portrait.");
   } else if (stage === 2) {
     lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): the stage-1 portrait of the same person. Do not copy ${rangeLabel(identityNos)}'s rendering or composition.`);
     if (pose) {
-      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT ${isPhoto ? "include" : "draw"} the mannequin itself: no joint circles, no blank cross face, no doll body — ${drawVerbLow} a real person with a face and hair.`);
     }
-    lines.push(`Redraw the person from ${rangeLabel(identityNos)} completely in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY in this redraw.${fullBody ? (pose ? " Draw them full body in that exact pose, in the style of " + styleRef + "." : " Draw them full body, in the style of " + styleRef + ".") : " Draw them as an upper-body portrait, in the style of " + styleRef + "."}`);
+    lines.push(`${isPhoto ? "Photograph the person from " + rangeLabel(identityNos) + " again, completely in the photographic style of " + styleRef + ". STYLE IS THE TOP PRIORITY in this shot." : "Redraw the person from " + rangeLabel(identityNos) + " completely in the drawing style of " + styleRef + ". STYLE IS THE TOP PRIORITY in this redraw."}${fullBody ? (pose ? " " + drawVerb + " them full body in that exact pose, in the style of " + styleRef + "." : " " + drawVerb + " them full body, in the style of " + styleRef + ".") : " " + drawVerb + " them as an upper-body portrait, in the style of " + styleRef + "."}`);
   } else {
     const slots = identity.map((x) => x.slot).join(", ");
     lines.push(`${rangeLabel(identityNos)} = THE PERSON (identity only): photos of the same person (${slots}). Identity is the top priority: recognizably the same person — same face shape, same hair, same overall vibe.`);
     if (pose) {
-      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT draw the mannequin itself: no joint circles, no blank cross face, no doll body — draw a real person with a face and hair.`);
+      lines.push(`Image ${poseNo} = POSE AND FRAMING only (a blank mannequin drawing): copy the pose and full-body framing exactly — ${pose.desc_en}. Do NOT ${isPhoto ? "include" : "draw"} the mannequin itself: no joint circles, no blank cross face, no doll body — ${drawVerbLow} a real person with a face and hair.`);
     }
-    lines.push(`Draw the person from ${rangeLabel(identityNos)}${fullBody ? (pose ? " full body in that exact pose" : " full body") : " as an upper-body portrait"} in the drawing style of ${styleRef}. STYLE IS THE TOP PRIORITY.`);
+    lines.push(`${drawVerb} the person from ${rangeLabel(identityNos)}${fullBody ? (pose ? " full body in that exact pose" : " full body") : " as an upper-body portrait"} in the ${styleNoun} of ${styleRef}. ${isPhoto ? "Photorealistic. " : ""}STYLE IS THE TOP PRIORITY.`);
   }
 
   if (outfit && outfit.kind === "slot") {
@@ -1246,7 +1489,7 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
   }
   if (scene && !isStage1) {
     if (sceneStrong) {
-      lines.push(`Ignore the plain white background of the pose reference image. Paint the background as: ${scene.fragment}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+      lines.push(`Ignore the plain white background of the pose reference image. ${isPhoto ? "Render" : "Paint"} the background as: ${scene.fragment}, in the same ${styleNoun} as the person, with the light coming from the same direction as the light on the person.`);
       if (pose) {
         const sitting = String(pose.desc_en || "").startsWith("sitting");
         lines.push(sitting
@@ -1254,12 +1497,12 @@ function buildGenerationCall({ style, stage, identity, pose, outfit, framing, ti
           : "The person stands on the ground of the scene, feet planted on the ground, with a soft contact shadow under the feet.");
       }
     } else {
-      lines.push(`Background: ${scene.fragment}, painted in the same hand-drawn style as the person.`);
+      lines.push(`Background: ${scene.fragment}, ${isPhoto ? "shot" : "painted"} in the same ${styleNoun} as the person.`);
     }
   }
   if (sceneUploadUrl && !isStage1) {
-    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, repainted in the same hand-drawn style as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
-    lines.push(`Ignore the plain white background of the pose reference image. Paint the background from Image ${sceneUploadNo}, in the same hand-drawn style as the person, with the light coming from the same direction as the light on the person.`);
+    lines.push(`Image ${sceneUploadNo} = THE SCENE (background reference only): a photo of a real place. Use it as the background: keep its layout, main objects and lighting, ${isPhoto ? "re-shot" : "repainted"} in the same ${styleNoun} as the person, recomposed to fill the whole frame in the output aspect ratio. Do NOT copy any people in this photo — the scene defines the place only.`);
+    lines.push(`Ignore the plain white background of the pose reference image. ${isPhoto ? "Render" : "Paint"} the background from Image ${sceneUploadNo}, in the same ${styleNoun} as the person, with the light coming from the same direction as the light on the person.`);
     if (pose) {
       const sitting = String(pose.desc_en || "").startsWith("sitting");
       lines.push(sitting

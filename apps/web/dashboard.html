@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DrawVox — Dashboard</title>
-<link rel="stylesheet" href="dashboard.css?v=20261111a">
+<link rel="stylesheet" href="dashboard.css?v=20261111b">
 </head>
 <body>
 <div class="shell">
@@ -76,7 +76,11 @@
           </div>
 
           <div class="step">
-            <div class="step-head"><span class="step-num">2</span><h2>Style</h2><span class="step-hint">Detailed = looks more like you · Flat = stronger style, less likeness</span></div>
+            <div class="step-head"><span class="step-num">2</span><h2>Style</h2><span class="step-hint" id="styleHint">Detailed = looks more like you · Flat = stronger style, less likeness</span></div>
+            <div class="segmented style-tabs" id="styleTabs">
+              <button class="seg active" data-tab="anime">Anime <span class="tab-count" data-count="anime"></span></button>
+              <button class="seg" data-tab="photo">Realistic <span class="tab-count" data-count="photo"></span></button>
+            </div>
             <div class="style-grid" id="styleGrid"></div>
           </div>
 
@@ -262,6 +266,6 @@
 </div>
 
 <script src="modal.js?v=20261111a"></script>
-<script src="dashboard.js?v=20261110n"></script>
+<script src="dashboard.js?v=20261111a"></script>
 </body>
 </html>

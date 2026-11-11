@@ -104,6 +104,8 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .chip.dashed { border-style: dashed; color: var(--ink-soft); }
 
 .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.style-tabs { margin-bottom: 12px; }
+.style-tabs .tab-count { font-weight: 400; opacity: .75; }
 .style-tile { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: #fff; text-align: left; padding: 0; }
 .style-tile:hover { border-color: #d8cdb8; }
 .style-tile.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
