@@ -563,7 +563,11 @@ function renderPoses() {
 
 function renderOutfits() {
   if (!catalog) { $("#outfitChips").innerHTML = ""; return; }
-  const all = [...(catalog.outfit_defaults || []), ...(catalog.outfit_slots || [])];
+  // Only the two real defaults are shown. The 12 outfit_slots are
+  // placeholders with no real content (same prompt word within each group),
+  // hidden at Perez's request 2026-11-11 until outfits are properly sourced;
+  // the slot data stays in the catalog so it can be filled in later.
+  const all = [...(catalog.outfit_defaults || [])];
   $("#outfitChips").innerHTML = all.map((o) =>
     `<button class="chip ${state.outfitId === o.id ? "active" : ""}" data-outfit="${o.id}">${escapeHtml(o.name_en || outfitLabel(o.id))}</button>`).join("");
   document.querySelectorAll("[data-outfit]").forEach((b) =>
