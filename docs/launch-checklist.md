@@ -10,6 +10,7 @@
 - 场景（12 个 + 自定义上传）、表情（9 个）、比例（3:4/1:1/9:16/16:9）
 - 公开画廊（直接发布 + Remix + 举报）、统一弹窗、角色删除修复、APIMart 429 排队
 - 域名 drawvox.com 已上线
+- 法律页已上线：Privacy Policy、Terms of Service、Refund Policy 三页，页脚已挂链接（2026-11-11，退款规则为起草版，待确认；联系邮箱 support@drawvox.com 待确认有人收）
 
 ## P0 — 必须有，缺了不能正式上线
 
@@ -17,7 +18,7 @@
 |---|------|------|----------|
 | 1 | **Stripe 支付** | `/api/stripe/webhook` 与 `/api/billing/*` 还是 501 | 接 Stripe checkout + webhook，starter pack 上架，付款后积分到账。现在用户用完 30 内测点就卡住，付不了钱 |
 | 2 | **Credits & Plan / Settings 接真数据** | 两个视图还是 placeholder 内容（Phase 3） | 接余额、账单记录、套餐状态；设置页接真实资料/登出 |
-| 3 | **Privacy Policy + Terms of Service** | 页脚 "Privacy · Terms" 是纯文字，没链接、没页面 | 写两页真实法务页并挂上链接；必须写清照片保留期限（保留期至今未定，见下方待拍板）。海外用户 + GDPR，这是硬性要求 |
+| 3 | **Privacy Policy + Terms of Service** | ✅ 已完成 2026-11-11：`/privacy` `/terms` `/refund` 三页上线，页脚已挂链接。退款规则为起草版（14 天未用点数可退），待确认；照片保留期仍未定具体天数，隐私页只写了“仅按需保留 + 可申请删除”（见下方待拍板） | —— |
 | 4 | **定价真实化** | 落地页 Pricing 只有一句话，没有价格 | starter pack 价格、订阅档、积分单价全部落定并写到页面上 |
 | 5 | **HD 2k 实测** | 代码有、失败自动退分有，但从未真实跑过一次 HD 生成 | 跑一次真实 HD 生成验证效果与扣费；再跑一次失败退款验证退分 |
 | 6 | **E2E 测试更新** | 测试里还是旧风格 ID（FD-010 / FD-026），现在跑会失败 | 更新为新 20 + FI 18，补 tab 切换用例，全量跑通一次 |
