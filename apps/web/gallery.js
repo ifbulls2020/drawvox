@@ -132,28 +132,28 @@ function doRemix(it) {
 
 async function doReport(id) {
   if (!loggedIn) {
-    if (confirm("Sign in to report this image?")) {
+    if (await showConfirm({ title: "Sign in?", message: "Sign in to report this image?", confirmLabel: "Sign in" })) {
       location.href = "sign-in.html?next=" + encodeURIComponent("gallery.html");
     }
     return;
   }
-  const reason = prompt("Why are you reporting this image? (optional)");
+  const reason = await showPrompt({ title: "Report image", message: "Why are you reporting this image? (optional)", placeholder: "Reason (optional)" });
   if (reason === null) return;
   const r = await fetch(`${API}/api/gallery/${encodeURIComponent(id)}/report`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason: reason.trim() || null }),
   });
-  alert(r.ok ? "Thanks — we've received your report." : "Couldn't send that report. Please try again.");
+  await showAlert({ message: r.ok ? "Thanks — we've received your report." : "Couldn't send that report. Please try again." });
 }
 
 async function doRemove(id) {
-  if (!confirm("Remove this image from the public gallery? The owner keeps their own copy.")) return;
+  if (!(await showConfirm({ title: "Remove from gallery?", message: "Remove this image from the public gallery? The owner keeps their own copy.", confirmLabel: "Remove", danger: true }))) return;
   const r = await fetch(`${API}/api/outputs/${encodeURIComponent(id)}/unpublish`, {
     method: "POST", credentials: "include",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
   });
-  if (!r.ok) { alert("Couldn't remove that image."); return; }
+  if (!r.ok) { await showAlert({ message: "Couldn't remove that image." }); return; }
   closeModal();
   await loadGallery(true);
 }

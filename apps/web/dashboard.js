@@ -159,9 +159,9 @@ async function uploadPhoto(charId, slot, file, quiet = false) {
   const { ok, data } = await api(`/api/characters/${charId}/photos`, { method: "POST", body: form });
   if (ok) return true;
   if (!quiet) {
-    alert(data && data.error === "bad_file"
+    await showAlert({ message: data && data.error === "bad_file"
       ? "That photo didn't work — use a JPG, PNG or WebP under 10 MB."
-      : "Upload failed — please try again.");
+      : "Upload failed — please try again." });
   }
   return false;
 }
@@ -206,13 +206,13 @@ function renderCharacters() {
   document.querySelectorAll("#charGrid [data-del]").forEach((b) =>
     b.addEventListener("click", async () => {
       const c = characters.find((x) => x.id === b.dataset.del);
-      if (!c || !confirm(`Delete character "${c.name}" and all its photos? This can't be undone.`)) return;
+      if (!c || !(await showConfirm({ title: "Delete character?", message: `Delete character "${c.name}" and all its photos? This can't be undone.`, confirmLabel: "Delete", danger: true }))) return;
       try {
         const { ok } = await api(`/api/characters/${c.id}`, { method: "DELETE" });
         if (ok) { await loadCharacters(); renderCharacters(); renderSummary(); }
-        else alert("Couldn't delete that character — please try again.");
+        else await showAlert({ message: "Couldn't delete that character — please try again." });
       } catch {
-        alert("Couldn't delete that character — please try again.");
+        await showAlert({ message: "Couldn't delete that character — please try again." });
       }
     }));
 }
@@ -705,18 +705,18 @@ document.addEventListener("click", (e) => {
 
 /* ---------- submissions (public gallery, direct publish) ---------- */
 async function publishOutput(id) {
-  const name = prompt("Display name for the public gallery (optional — leave empty for Anonymous):");
+  const name = await showPrompt({ title: "Share to gallery", message: "Display name for the public gallery (optional — leave empty for Anonymous):", placeholder: "Anonymous" });
   if (name === null) return; // cancelled
   const r = await api(`/api/outputs/${encodeURIComponent(id)}/publish`, {
     method: "POST", body: JSON.stringify({ author_name: name.trim() || null }),
   });
-  if (!r.ok) { alert("Couldn't share that image. Please try again."); return; }
+  if (!r.ok) { await showAlert({ message: "Couldn't share that image. Please try again." }); return; }
   await loadJobsOutputs();
   renderOverview();
 }
 async function unpublishOutput(id) {
   const r = await api(`/api/outputs/${encodeURIComponent(id)}/unpublish`, { method: "POST", body: JSON.stringify({}) });
-  if (!r.ok) { alert("Couldn't take that image down. Please try again."); return; }
+  if (!r.ok) { await showAlert({ message: "Couldn't take that image down. Please try again." }); return; }
   await loadJobsOutputs();
   renderOverview();
 }

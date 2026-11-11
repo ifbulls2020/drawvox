@@ -136,12 +136,22 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .scene-hint .link-btn { margin-left: 4px; }
 #sceneUploadMsg:empty { display: none; }
 
-/* Hover zoom preview (picker tiles: style / scene / expression).
+/* ---------- site-styled dialog (replaces native confirm/alert/prompt) ----------
+   Warm styling like the rest of the site, and top-anchored: the card drops
+   from near the top of the viewport instead of floating dead-center like
+   the browser's native popup. */
+.dv-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(60, 45, 30, .38); backdrop-filter: blur(2px); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; }
+.dv-overlay[hidden] { display: none; }
+.dv-dialog { width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0,0,0,.22); padding: 20px; }
+.dv-title { font-size: 17px; font-weight: 700; margin: 0 0 8px; }
+.dv-msg { font-size: 14px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 16px; }
+.dv-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; margin: 0 0 16px; background: #fffdf9; }
+.dv-input:focus { outline: none; border-color: var(--accent); }
+.dv-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* Hover zoom preview (picker tiles: style / scene / expression / pose).
    A floating card next to the tile, shown once the mouse rests still
-   ~400ms; the stillness check is the anti-misfire (a moving mouse never
-   triggers it). pointer-events: none so the card itself never steals
-   the hover. Tiles also get an instant slight zoom on hover so the
-   hover feels responsive while the card is arming. */
+   ~400ms; the stillness check is the anti-misfire. */
 .zoom-preview { position: fixed; z-index: 60; width: 320px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); overflow: hidden; pointer-events: none; }
 .zoom-preview[hidden] { display: none; }
 .zoom-preview img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain; background: var(--accent-soft); }
