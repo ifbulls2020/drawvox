@@ -1,21 +1,18 @@
-// DrawVox sign-in — email code flow against the API worker.
+// DrawVox sign-in — email code (default) + password login + register +
+// forgot-password, against the API worker.
 const API = "https://api.drawvox.com";
-
-const emailForm = document.getElementById("emailForm");
-const codeForm = document.getElementById("codeForm");
-const emailInput = document.getElementById("email");
-const codeInput = document.getElementById("code");
-const emailMsg = document.getElementById("emailMsg");
-const codeMsg = document.getElementById("codeMsg");
-const sendBtn = document.getElementById("sendBtn");
-const verifyBtn = document.getElementById("verifyBtn");
 
 const ERRORS = {
   invalid_email: "That email address doesn't look right.",
-  rate_limited: "Too many codes requested. Please wait a bit and try again.",
+  invalid_password: "Password must be 8–128 characters.",
+  rate_limited: "Too many tries. Please wait a bit and try again.",
   daily_cap_reached: "We've hit today's email limit. Please try again tomorrow.",
   email_not_configured: "Email sign-in isn't switched on yet. Please check back soon.",
   email_send_failed: "We couldn't send the email. Please try again.",
+  email_exists: "An account with that email already exists — try signing in instead.",
+  invalid_credentials: "That email and password don't match. Check them and try again.",
+  no_password_set: "This account doesn't have a password yet — sign in with an email code, then set one in Settings.",
+  current_password_wrong: "Your current password doesn't match.",
   code_not_found: "No code is waiting for this email. Request a new one.",
   code_expired: "That code has expired. Request a new one.",
   code_mismatch: "That code doesn't match.",
@@ -28,65 +25,192 @@ function say(el, key, ok = false) {
   el.className = "msg " + (ok ? "ok" : "error");
 }
 
-let currentEmail = "";
+function sayText(el, text, ok = false) {
+  el.textContent = text || "";
+  el.className = "msg " + (ok ? "ok" : "error");
+}
 
-emailForm.addEventListener("submit", async (e) => {
+async function post(path, body) {
+  const r = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+// After login, return to where the user came from (e.g. a gallery "Remix"
+// link) instead of always landing on the dashboard.
+function goNext() {
+  const next = new URLSearchParams(location.search).get("next");
+  location.href = (next && next.startsWith("/") && !next.startsWith("//")) ? next : "dashboard.html";
+}
+
+// ---- view switching ----
+const VIEWS = {
+  email: { form: "emailForm", title: "Sign in", sub: "We email you a 6-digit code — no password to remember. New here? Signing in creates your account." },
+  code: { form: "codeForm", title: "Sign in", sub: "Enter the 6-digit code we emailed you." },
+  password: { form: "passwordForm", title: "Sign in with password", sub: "Use the password on your account." },
+  register: { form: "registerForm", title: "Create account", sub: "Pick a password — we'll email you a code to confirm it's really you." },
+  resetEmail: { form: "resetEmailForm", title: "Reset password", sub: "We'll email you a 6-digit reset code." },
+  resetCode: { form: "resetCodeForm", title: "Reset password", sub: "Enter the code and choose a new password." },
+};
+const $ = (id) => document.getElementById(id);
+let currentEmail = "";
+let codeBack = "email"; // which view the code form's "back" returns to
+
+function show(view) {
+  for (const key of Object.keys(VIEWS)) $(VIEWS[key].form).hidden = key !== view;
+  $("viewTitle").textContent = VIEWS[view].title;
+  $("viewSub").textContent = VIEWS[view].sub;
+}
+
+// ---- email code flow (default, unchanged behaviour) ----
+$("emailForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  say(emailMsg, "");
-  sendBtn.disabled = true;
+  say($("emailMsg"), "");
+  const btn = $("sendBtn");
+  btn.disabled = true;
   try {
-    const r = await fetch(`${API}/api/auth/request-code`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email: emailInput.value }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) return say(emailMsg, data.error || "email_send_failed");
-    currentEmail = emailInput.value.trim().toLowerCase();
-    emailForm.hidden = true;
-    codeForm.hidden = false;
-    say(codeMsg, `Code sent to ${currentEmail} — it expires in 10 minutes.`, true);
-    codeMsg.textContent = `Code sent to ${currentEmail} — it expires in 10 minutes.`;
-    codeInput.focus();
+    const { ok, data } = await post("/api/auth/request-code", { email: $("email").value });
+    if (!ok) return say($("emailMsg"), data.error || "email_send_failed");
+    currentEmail = $("email").value.trim().toLowerCase();
+    codeBack = "email";
+    show("code");
+    sayText($("codeMsg"), `Code sent to ${currentEmail} — it expires in 10 minutes.`, true);
+    $("code").focus();
   } catch {
-    say(emailMsg, "email_send_failed");
+    say($("emailMsg"), "email_send_failed");
   } finally {
-    sendBtn.disabled = false;
+    btn.disabled = false;
   }
 });
 
-codeForm.addEventListener("submit", async (e) => {
+$("codeForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  say(codeMsg, "");
-  verifyBtn.disabled = true;
+  say($("codeMsg"), "");
+  const btn = $("verifyBtn");
+  btn.disabled = true;
   try {
-    const r = await fetch(`${API}/api/auth/verify`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email: currentEmail, code: codeInput.value }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
+    const { ok, data } = await post("/api/auth/verify", { email: currentEmail, code: $("code").value });
+    if (!ok) {
       const extra = data.attempts_left != null ? ` ${data.attempts_left} tries left.` : "";
-      say(codeMsg, (ERRORS[data.error] || "Something went wrong.") + extra);
-      codeMsg.textContent = (ERRORS[data.error] || "Something went wrong.") + extra;
+      sayText($("codeMsg"), (ERRORS[data.error] || "Something went wrong.") + extra);
       return;
     }
-    // After login, return to where the user came from (e.g. a gallery "Remix"
-    // link) instead of always landing on the dashboard.
-    const next = new URLSearchParams(location.search).get("next");
-    location.href = (next && next.startsWith("/") && !next.startsWith("//")) ? next : "dashboard.html";
+    goNext();
   } catch {
-    say(codeMsg, "email_send_failed");
+    say($("codeMsg"), "email_send_failed");
   } finally {
-    verifyBtn.disabled = false;
+    btn.disabled = false;
   }
 });
 
-document.getElementById("backBtn").addEventListener("click", () => {
-  codeForm.hidden = true;
-  emailForm.hidden = false;
-  say(emailMsg, "");
+$("backBtn").addEventListener("click", () => show(codeBack));
+
+// ---- password sign-in ----
+$("toPasswordBtn").addEventListener("click", () => show("password"));
+$("pwBackBtn").addEventListener("click", () => show("email"));
+
+$("passwordForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say($("pwMsg"), "");
+  const btn = $("pwBtn");
+  btn.disabled = true;
+  try {
+    const { ok, data } = await post("/api/auth/login", {
+      email: $("pwEmail").value,
+      password: $("pwPassword").value,
+    });
+    if (!ok) return say($("pwMsg"), data.error || "invalid_credentials");
+    goNext();
+  } catch {
+    say($("pwMsg"), "invalid_credentials");
+  } finally {
+    btn.disabled = false;
+  }
 });
+
+// ---- register (email + password, then email code to confirm) ----
+$("toRegisterBtn").addEventListener("click", () => show("register"));
+$("regBackBtn").addEventListener("click", () => show("email"));
+
+$("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say($("regMsg"), "");
+  if ($("regPassword").value !== $("regConfirm").value) {
+    return sayText($("regMsg"), "Passwords don't match.");
+  }
+  const btn = $("regBtn");
+  btn.disabled = true;
+  try {
+    const { ok, data } = await post("/api/auth/register", {
+      email: $("regEmail").value,
+      password: $("regPassword").value,
+    });
+    if (!ok) return say($("regMsg"), data.error || "email_send_failed");
+    currentEmail = $("regEmail").value.trim().toLowerCase();
+    codeBack = "register";
+    show("code");
+    sayText($("codeMsg"), "Account created — enter the code we emailed you.", true);
+    $("code").focus();
+  } catch {
+    say($("regMsg"), "email_send_failed");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---- forgot password: email -> reset code -> new password ----
+$("toForgotBtn").addEventListener("click", () => show("resetEmail"));
+$("resetBackBtn").addEventListener("click", () => show("password"));
+
+$("resetEmailForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say($("resetEmailMsg"), "");
+  const btn = $("resetEmailBtn");
+  btn.disabled = true;
+  try {
+    const { ok, data } = await post("/api/auth/request-reset", { email: $("resetEmail").value });
+    if (!ok) return say($("resetEmailMsg"), data.error || "email_send_failed");
+    currentEmail = $("resetEmail").value.trim().toLowerCase();
+    show("resetCode");
+    sayText($("resetCodeMsg"), `If ${currentEmail} has an account, we sent a reset code — it expires in 10 minutes.`, true);
+    $("resetCode").focus();
+  } catch {
+    say($("resetEmailMsg"), "email_send_failed");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("resetCodeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say($("resetCodeMsg"), "");
+  if ($("resetPassword").value !== $("resetConfirm").value) {
+    return sayText($("resetCodeMsg"), "Passwords don't match.");
+  }
+  const btn = $("resetCodeBtn");
+  btn.disabled = true;
+  try {
+    const { ok, data } = await post("/api/auth/reset-password", {
+      email: currentEmail,
+      code: $("resetCode").value,
+      new_password: $("resetPassword").value,
+    });
+    if (!ok) {
+      const extra = data.attempts_left != null ? ` ${data.attempts_left} tries left.` : "";
+      sayText($("resetCodeMsg"), (ERRORS[data.error] || "Something went wrong.") + extra);
+      return;
+    }
+    location.href = "dashboard.html";
+  } catch {
+    say($("resetCodeMsg"), "email_send_failed");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("resetCodeBackBtn").addEventListener("click", () => show("resetEmail"));

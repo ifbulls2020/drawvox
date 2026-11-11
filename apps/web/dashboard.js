@@ -6,7 +6,8 @@
     if (!r.ok) throw new Error("unauthorized");
     const { user } = await r.json();
     const nameEl = document.querySelector(".user-name");
-    if (nameEl) nameEl.textContent = user.email;
+    if (nameEl) nameEl.textContent = user.display_name || user.email;
+    if (typeof initAccountSettings === "function") initAccountSettings(user);
     const chip = document.querySelector(".user-chip");
     if (chip && !document.getElementById("signOutBtn")) {
       const btn = document.createElement("button");
@@ -27,8 +28,9 @@
 
 // DrawVox dashboard.
 // Overview + Create wired to the live API (Phase 2 2c). Characters wired live in 2a.
-// Gallery/Credits/Settings still use placeholder content (Phase 3), except the
+// Gallery/Credits still use placeholder content (Phase 3), except the
 // gallery grid, which is fed by the same live outputs list as Overview.
+// Settings > Account is live (profile + password, wired below).
 // Catalog comes from GET /api/catalog; styles carry stage_count (never "stages").
 
 const API_BASE = "https://api.drawvox.com";
@@ -41,6 +43,99 @@ async function api(path, opts = {}) {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (s) => document.querySelector(s);
+
+/* ---------- Settings > Account (live) ---------- */
+const ACCT_ERRORS = {
+  invalid_display_name: "Display name must be 1–30 characters.",
+  invalid_password: "Password must be 8–128 characters.",
+  current_password_wrong: "Your current password doesn't match.",
+  rate_limited: "Too many tries. Please wait a bit and try again.",
+};
+let acctHasPassword = false;
+
+function acctSay(el, text, kind) {
+  el.textContent = text || "";
+  el.className = "msg " + (kind === "ok" ? "ok" : kind === "error" ? "error" : "");
+}
+
+function renderPasswordBlock() {
+  $("#pwStatus").textContent = acctHasPassword
+    ? "Password is set — you can sign in with it."
+    : "No password set — email codes still work.";
+  $("#togglePwBtn").textContent = acctHasPassword ? "Change password" : "Set a password";
+  $("#currentPwField").hidden = !acctHasPassword;
+  $("#signinMethods").textContent =
+    `Sign-in methods — email code: on · password: ${acctHasPassword ? "on" : "off"}`;
+}
+
+function initAccountSettings(user) {
+  acctHasPassword = !!user.has_password;
+  $("#acctEmail").value = user.email || "";
+  $("#acctDisplayName").value = user.display_name || "";
+  renderPasswordBlock();
+
+  $("#saveProfileBtn").addEventListener("click", async () => {
+    const btn = $("#saveProfileBtn");
+    btn.disabled = true;
+    acctSay($("#profileMsg"), "");
+    try {
+      const { ok, data } = await api("/api/auth/profile", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ display_name: $("#acctDisplayName").value }),
+      });
+      if (!ok) return acctSay($("#profileMsg"), ACCT_ERRORS[data.error] || "Couldn't save. Try again.", "error");
+      const nameEl = document.querySelector(".user-name");
+      if (nameEl) nameEl.textContent = data.user.display_name || data.user.email;
+      acctSay($("#profileMsg"), "Display name saved.", "ok");
+    } catch {
+      acctSay($("#profileMsg"), "Couldn't save. Try again.", "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#togglePwBtn").addEventListener("click", () => {
+    const form = $("#pwForm");
+    form.hidden = !form.hidden;
+    if (!form.hidden) {
+      acctSay($("#pwMsg"), "");
+      (acctHasPassword ? $("#currentPassword") : $("#newPassword")).focus();
+    }
+  });
+
+  $("#savePasswordBtn").addEventListener("click", async () => {
+    const btn = $("#savePasswordBtn");
+    acctSay($("#pwMsg"), "");
+    const next = $("#newPassword").value;
+    if (next !== $("#confirmPassword").value) {
+      return acctSay($("#pwMsg"), "New passwords don't match.", "error");
+    }
+    btn.disabled = true;
+    try {
+      const body = { new_password: next };
+      if (acctHasPassword) body.current_password = $("#currentPassword").value;
+      const { ok, data } = await api("/api/auth/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!ok) return acctSay($("#pwMsg"), ACCT_ERRORS[data.error] || "Couldn't save. Try again.", "error");
+      acctHasPassword = true;
+      $("#currentPassword").value = "";
+      $("#newPassword").value = "";
+      $("#confirmPassword").value = "";
+      $("#pwForm").hidden = true;
+      renderPasswordBlock();
+      acctSay($("#pwMsg"), "", "");
+      if (window.showAlert) await showAlert({ title: "Password saved", body: "Your password has been set. You can use it to sign in from now on." });
+    } catch {
+      acctSay($("#pwMsg"), "Couldn't save. Try again.", "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
 
 /* ---------- live data ---------- */
 let characters = [];

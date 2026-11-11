@@ -950,7 +950,7 @@ function corsHeaders(request) {
     return {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "content-type",
       Vary: "Origin",
     };
@@ -967,6 +967,58 @@ function randomToken(bytes = 32) {
   const buf = new Uint8Array(bytes);
   crypto.getRandomValues(buf);
   return btoa(String.fromCharCode(...buf)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// ---- 密码登录（track A）：PBKDF2-SHA256，10 万次迭代，16 字节随机盐 ----
+// 存储格式：pbkdf2$100000$<salt-b64url>$<hash-b64url>，只存盐 + 哈希，不存明文。
+const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_SALT_BYTES = 16;
+const PASSWORD_MIN_LEN = 8;
+const PASSWORD_MAX_LEN = 128;
+
+function b64urlEncode(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlDecode(str) {
+  const b64 = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+function validPassword(pw) {
+  return typeof pw === "string" && pw.length >= PASSWORD_MIN_LEN && pw.length <= PASSWORD_MAX_LEN;
+}
+
+async function hashPassword(password) {
+  const salt = new Uint8Array(PBKDF2_SALT_BYTES);
+  crypto.getRandomValues(salt);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" }, key, 256);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${b64urlEncode(salt)}$${b64urlEncode(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored).split("$");
+    if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+    const iterations = parseInt(parts[1], 10);
+    if (!iterations || iterations <= 0) return false;
+    const salt = b64urlDecode(parts[2]);
+    const expected = b64urlDecode(parts[3]);
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, expected.length * 8);
+    const got = new Uint8Array(bits);
+    if (got.length !== expected.length) return false;
+    // 恒定时间比较：按位或累积，不提前退出。
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= got[i] ^ expected[i];
+    return diff === 0;
+  } catch { return false; }
 }
 
 const newId = () => crypto.randomUUID();
@@ -987,11 +1039,20 @@ async function getSessionUser(env, request) {
   if (!token) return null;
   const id = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.expires_at AS expires_at, u.id AS user_id, u.email AS email
+    `SELECT s.expires_at AS expires_at, u.id AS user_id, u.email AS email,
+            u.display_name AS display_name,
+            (u.password_hash IS NOT NULL) AS has_password,
+            (u.google_sub IS NOT NULL) AS google_linked
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`
   ).bind(id).first();
   if (!row || row.expires_at < now()) return null;
-  return { id: row.user_id, email: row.email };
+  return {
+    id: row.user_id,
+    email: row.email,
+    display_name: row.display_name ?? null,
+    has_password: !!row.has_password,
+    google_linked: !!row.google_linked,
+  };
 }
 
 async function countCodes(env, where, param, sinceMs) {
@@ -1001,14 +1062,9 @@ async function countCodes(env, where, param, sinceMs) {
   return row ? row.n : 0;
 }
 
-async function requestCode(request, env) {
-  let body;
-  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
-  const email = String(body.email || "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
-    return { data: { error: "invalid_email" }, status: 400 };
-  }
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+// 发验证码的内部实现：限流 → 写库 → Resend 发信。purpose 为 'login' 或 'reset'，
+// 邮件文案随 purpose 变化；限流规则与原来完全一致。
+async function issueCode(env, { email, ip, purpose, subject, text }) {
   const t = now();
 
   // 限流（先查后写，超限直接 429）
@@ -1024,9 +1080,9 @@ async function requestCode(request, env) {
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
   const codeHash = await sha256Hex(`${code}:${email}`);
   await env.DB.prepare(
-    `INSERT INTO auth_codes (id, email, code_hash, ip, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).bind(newId(), email, codeHash, ip, t, t + CODE_TTL_MS).run();
+    `INSERT INTO auth_codes (id, email, code_hash, ip, created_at, expires_at, purpose)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(newId(), email, codeHash, ip, t, t + CODE_TTL_MS, purpose).run();
 
   if (!env.RESEND_API_KEY) {
     return { data: { error: "email_not_configured" }, status: 503 };
@@ -1037,12 +1093,243 @@ async function requestCode(request, env) {
     body: JSON.stringify({
       from: "DrawVox <login@drawvox.com>",
       to: [email],
-      subject: "Your DrawVox sign-in code",
-      text: `Your DrawVox sign-in code is ${code}. It expires in 10 minutes.\nIf you didn't request this, you can ignore this email.`,
+      subject,
+      text: text(code),
     }),
   });
   if (!resp.ok) return { data: { error: "email_send_failed" }, status: 502 };
   return { data: { ok: true, expires_in_sec: CODE_TTL_MS / 1000 }, status: 200 };
+}
+
+const LOGIN_CODE_SUBJECT = "Your DrawVox sign-in code";
+const loginCodeText = (code) =>
+  `Your DrawVox sign-in code is ${code}. It expires in 10 minutes.\nIf you didn't request this, you can ignore this email.`;
+const RESET_CODE_SUBJECT = "Your DrawVox password reset code";
+const resetCodeText = (code) =>
+  `Your DrawVox password reset code is ${code}. It expires in 10 minutes and is only for resetting your password.\nIf you didn't request this, you can ignore this email.`;
+
+async function requestCode(request, env, purpose = "login") {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+    return { data: { error: "invalid_email" }, status: 400 };
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return issueCode(env, {
+    email, ip, purpose,
+    subject: purpose === "reset" ? RESET_CODE_SUBJECT : LOGIN_CODE_SUBJECT,
+    text: purpose === "reset" ? resetCodeText : loginCodeText,
+  });
+}
+
+function validEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254;
+}
+
+// 发一个与 verifyCode 完全相同形状的会话（随机 token → 只存哈希 → Set-Cookie）。
+async function issueSession(env, userId) {
+  const token = randomToken();
+  const tokenHash = await sha256Hex(token);
+  const t = now();
+  await env.DB.prepare(
+    `INSERT INTO sessions (id, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`
+  ).bind(tokenHash, userId, t, t + SESSION_TTL_MS, t).run();
+  return { token, headers: { "Set-Cookie": sessionCookie(token, SESSION_TTL_MS / 1000) } };
+}
+
+async function countLoginAttempts(env, field, value, sinceMs) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM login_attempts WHERE ${field} = ? AND created_at > ?`
+  ).bind(value, sinceMs).first();
+  return row ? row.n : 0;
+}
+
+async function recordLoginAttempt(env, email, ip) {
+  await env.DB.prepare(
+    `INSERT INTO login_attempts (id, email, ip, created_at) VALUES (?, ?, ?, ?)`
+  ).bind(newId(), email, ip, now()).run();
+}
+
+// POST /api/auth/register {email, password}
+// 建用户 + 内测赠 30 分，然后发一封登录验证码；不自动登录，前端随后走
+// 现有的 /api/auth/verify 完成登录。
+async function registerWithPassword(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = body.password;
+  if (!validEmail(email)) return { data: { error: "invalid_email" }, status: 400 };
+  if (!validPassword(password)) return { data: { error: "invalid_password" }, status: 400 };
+
+  const existing = await env.DB.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first();
+  if (existing) return { data: { error: "email_exists" }, status: 409 };
+
+  const user = { id: newId(), email };
+  const t0 = now();
+  const passwordHash = await hashPassword(password);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)`
+    ).bind(user.id, email, passwordHash, t0),
+    env.DB.prepare(
+      `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+       VALUES (?, ?, ?, 'beta_grant', NULL, NULL, ?, ?)`
+    ).bind(newId(), user.id, BETA_GRANT_POINTS, BETA_GRANT_POINTS, t0),
+  ]);
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const sent = await issueCode(env, {
+    email, ip, purpose: "login", subject: LOGIN_CODE_SUBJECT, text: loginCodeText,
+  });
+  if (!sent.data.ok) return sent;
+  return { data: { ok: true, email }, status: 200 };
+}
+
+// POST /api/auth/login {email, password}
+// 失败一律返回 invalid_credentials（不泄露邮箱是否存在）；只有“该账号
+// 从未设过密码”才返回 no_password_set，提示前端改走邮箱验证码。
+async function loginWithPassword(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = body.password;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const t = now();
+  if (!validEmail(email) || typeof password !== "string" || password.length === 0) {
+    return { data: { error: "invalid_credentials" }, status: 400 };
+  }
+
+  // 限流先于查库：真假邮箱走同一条路径，不通过 429/400 的区别泄露存在性。
+  if (await countLoginAttempts(env, "email", email, t - 3600 * 1000) >= 10)
+    return { data: { error: "rate_limited", retry_after_sec: 3600 }, status: 429 };
+  if (await countLoginAttempts(env, "ip", ip, t - 3600 * 1000) >= 20)
+    return { data: { error: "rate_limited", retry_after_sec: 3600 }, status: 429 };
+
+  const user = await env.DB.prepare(
+    `SELECT id, email, password_hash FROM users WHERE email = ?`
+  ).bind(email).first();
+  if (!user) {
+    await recordLoginAttempt(env, email, ip);
+    return { data: { error: "invalid_credentials" }, status: 400 };
+  }
+  if (!user.password_hash) {
+    await recordLoginAttempt(env, email, ip);
+    return { data: { error: "no_password_set" }, status: 400 };
+  }
+  if (!(await verifyPassword(password, user.password_hash))) {
+    await recordLoginAttempt(env, email, ip);
+    return { data: { error: "invalid_credentials" }, status: 400 };
+  }
+
+  const s = await issueSession(env, user.id);
+  return {
+    data: { ok: true, user: { id: user.id, email: user.email } },
+    status: 200,
+    headers: s.headers,
+  };
+}
+
+// POST /api/auth/request-reset {email}
+// 查无此用户也返回 ok（不泄露邮箱是否注册）；只给已注册用户发重置码。
+async function requestReset(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!validEmail(email)) return { data: { ok: true }, status: 200 };
+  const user = await env.DB.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first();
+  if (!user) return { data: { ok: true }, status: 200 };
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return issueCode(env, {
+    email, ip, purpose: "reset", subject: RESET_CODE_SUBJECT, text: resetCodeText,
+  });
+}
+
+// POST /api/auth/reset-password {email, code, new_password}
+// 只认 purpose='reset' 的码；成功后改密码、烧码、清掉该用户全部会话、
+// 再发一个新会话（旧设备全部强制重登）。
+async function resetPassword(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const email = String(body.email || "").trim().toLowerCase();
+  const code = String(body.code || "").trim();
+  const newPassword = body.new_password;
+  if (!validEmail(email) || !/^\d{6}$/.test(code)) return { data: { error: "invalid_input" }, status: 400 };
+  if (!validPassword(newPassword)) return { data: { error: "invalid_password" }, status: 400 };
+
+  const row = await env.DB.prepare(
+    `SELECT * FROM auth_codes WHERE email = ? AND purpose = 'reset' AND consumed_at IS NULL
+     ORDER BY created_at DESC LIMIT 1`
+  ).bind(email).first();
+  if (!row) return { data: { error: "code_not_found" }, status: 400 };
+  if (row.expires_at < now()) return { data: { error: "code_expired" }, status: 400 };
+  if (row.attempts >= MAX_CODE_ATTEMPTS) return { data: { error: "too_many_attempts" }, status: 429 };
+
+  const candidate = await sha256Hex(`${code}:${email}`);
+  if (candidate !== row.code_hash) {
+    await env.DB.prepare(`UPDATE auth_codes SET attempts = attempts + 1 WHERE id = ?`).bind(row.id).run();
+    return { data: { error: "code_mismatch", attempts_left: MAX_CODE_ATTEMPTS - row.attempts - 1 }, status: 400 };
+  }
+
+  const user = await env.DB.prepare(`SELECT id, email FROM users WHERE email = ?`).bind(email).first();
+  if (!user) return { data: { error: "code_not_found" }, status: 400 };
+  const t = now();
+  const passwordHash = await hashPassword(newPassword);
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(passwordHash, user.id),
+    env.DB.prepare(`UPDATE auth_codes SET consumed_at = ? WHERE id = ?`).bind(t, row.id),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
+  ]);
+
+  const s = await issueSession(env, user.id);
+  return {
+    data: { ok: true, user: { id: user.id, email: user.email } },
+    status: 200,
+    headers: s.headers,
+  };
+}
+
+// POST /api/auth/password {current_password, new_password}（已登录）
+// 已有密码时必须先验旧密码；从未设过密码时不需要 current_password。
+async function changePassword(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return { data: { error: "unauthorized" }, status: 401 };
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const newPassword = body.new_password;
+  if (!validPassword(newPassword)) return { data: { error: "invalid_password" }, status: 400 };
+  if (user.has_password) {
+    const row = await env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(user.id).first();
+    if (!row || !row.password_hash || !(await verifyPassword(body.current_password || "", row.password_hash))) {
+      return { data: { error: "current_password_wrong" }, status: 400 };
+    }
+  }
+  await env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`)
+    .bind(await hashPassword(newPassword), user.id).run();
+  return { data: { ok: true }, status: 200 };
+}
+
+// PATCH /api/auth/profile {display_name}（已登录）
+async function updateProfile(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return { data: { error: "unauthorized" }, status: 401 };
+  let body;
+  try { body = await request.json(); } catch { return { data: { error: "bad_json" }, status: 400 }; }
+  const displayName = String(body.display_name ?? "").trim();
+  if (displayName.length < 1 || displayName.length > 30 || /[\x00-\x1F\x7F]/.test(displayName)) {
+    return { data: { error: "invalid_display_name" }, status: 400 };
+  }
+  await env.DB.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(displayName, user.id).run();
+  return {
+    data: {
+      user: {
+        id: user.id, email: user.email, display_name: displayName,
+        has_password: user.has_password, google_linked: user.google_linked,
+        is_admin: isAdmin(user),
+      },
+    },
+    status: 200,
+  };
 }
 
 async function verifyCode(request, env) {
@@ -1053,7 +1340,7 @@ async function verifyCode(request, env) {
   if (!email || !/^\d{6}$/.test(code)) return { data: { error: "invalid_input" }, status: 400 };
 
   const row = await env.DB.prepare(
-    `SELECT * FROM auth_codes WHERE email = ? AND consumed_at IS NULL
+    `SELECT * FROM auth_codes WHERE email = ? AND purpose = 'login' AND consumed_at IS NULL
      ORDER BY created_at DESC LIMIT 1`
   ).bind(email).first();
   if (!row) return { data: { error: "code_not_found" }, status: 400 };
@@ -2104,6 +2391,30 @@ export default {
     }
     if (path === "/api/auth/verify" && request.method === "POST") {
       const r = await verifyCode(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/register" && request.method === "POST") {
+      const r = await registerWithPassword(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/login" && request.method === "POST") {
+      const r = await loginWithPassword(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/request-reset" && request.method === "POST") {
+      const r = await requestReset(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/reset-password" && request.method === "POST") {
+      const r = await resetPassword(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/password" && request.method === "POST") {
+      const r = await changePassword(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/profile" && request.method === "PATCH") {
+      const r = await updateProfile(request, env);
       return reply(r.data, r.status, r.headers || {});
     }
     if (path === "/api/auth/me" && request.method === "GET") {

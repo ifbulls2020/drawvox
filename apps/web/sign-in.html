@@ -26,14 +26,16 @@
 <div class="signin-wrap">
   <div class="logo" style="text-align:center; font-size:22px; margin-bottom:20px;">DrawVox</div>
   <div class="signin-card">
-    <h1>Sign in</h1>
-    <p class="sub">We email you a 6-digit code — no password to remember. New here? Signing in creates your account.</p>
+    <h1 id="viewTitle">Sign in</h1>
+    <p class="sub" id="viewSub">We email you a 6-digit code — no password to remember. New here? Signing in creates your account.</p>
 
     <form id="emailForm">
       <label for="email">Email address</label>
       <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
       <p class="msg" id="emailMsg"></p>
       <button class="primary" id="sendBtn" type="submit">Email me a code</button>
+      <button class="switch" id="toPasswordBtn" type="button">Sign in with password instead</button>
+      <button class="switch" id="toRegisterBtn" type="button">Create an account</button>
     </form>
 
     <form id="codeForm" hidden>
@@ -43,9 +45,52 @@
       <button class="primary" id="verifyBtn" type="submit">Verify &amp; sign in</button>
       <button class="switch" id="backBtn" type="button">← Use a different email</button>
     </form>
+
+    <form id="passwordForm" hidden>
+      <label for="pwEmail">Email address</label>
+      <input id="pwEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+      <label for="pwPassword">Password</label>
+      <input id="pwPassword" type="password" autocomplete="current-password" required placeholder="Your password">
+      <p class="msg" id="pwMsg"></p>
+      <button class="primary" id="pwBtn" type="submit">Sign in</button>
+      <button class="switch" id="toForgotBtn" type="button">Forgot password?</button>
+      <button class="switch" id="pwBackBtn" type="button">← Use an email code instead</button>
+    </form>
+
+    <form id="registerForm" hidden>
+      <label for="regEmail">Email address</label>
+      <input id="regEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+      <label for="regPassword">Password</label>
+      <input id="regPassword" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">
+      <label for="regConfirm">Confirm password</label>
+      <input id="regConfirm" type="password" autocomplete="new-password" required placeholder="Repeat your password">
+      <p class="msg" id="regMsg"></p>
+      <button class="primary" id="regBtn" type="submit">Create account</button>
+      <button class="switch" id="regBackBtn" type="button">← Back to sign in</button>
+    </form>
+
+    <form id="resetEmailForm" hidden>
+      <label for="resetEmail">Email address</label>
+      <input id="resetEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+      <p class="msg" id="resetEmailMsg"></p>
+      <button class="primary" id="resetEmailBtn" type="submit">Email me a reset code</button>
+      <button class="switch" id="resetBackBtn" type="button">← Back to sign in</button>
+    </form>
+
+    <form id="resetCodeForm" hidden>
+      <label for="resetCode">6-digit code</label>
+      <input id="resetCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="••••••">
+      <label for="resetPassword">New password</label>
+      <input id="resetPassword" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">
+      <label for="resetConfirm">Confirm new password</label>
+      <input id="resetConfirm" type="password" autocomplete="new-password" required placeholder="Repeat your new password">
+      <p class="msg" id="resetCodeMsg"></p>
+      <button class="primary" id="resetCodeBtn" type="submit">Reset password &amp; sign in</button>
+      <button class="switch" id="resetCodeBackBtn" type="button">← Use a different email</button>
+    </form>
   </div>
   <p style="text-align:center; margin-top:16px;"><a href="index.html">← Back to home</a></p>
 </div>
-<script src="sign-in.js?v=20261110a"></script>
+<script src="sign-in.js?v=20261112"></script>
 </body>
 </html>

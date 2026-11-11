@@ -46,6 +46,10 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .card h2 { font-size: 17px; margin: 0; }
+.card h3 { font-size: 15px; margin: 20px 0 8px; }
+.msg { min-height: 20px; font-size: 14px; margin: 0 0 12px; }
+.msg.error { color: #c0362c; }
+.msg.ok { color: #1e7d46; }
 .muted { color: var(--ink-soft); font-size: 14px; line-height: 1.55; }
 
 .badge { background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; }

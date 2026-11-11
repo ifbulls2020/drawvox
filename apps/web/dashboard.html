@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DrawVox — Dashboard</title>
-<link rel="stylesheet" href="dashboard.css?v=20261111b">
+<link rel="stylesheet" href="dashboard.css?v=20261112">
 </head>
 <body>
 <div class="shell">
@@ -240,9 +240,21 @@
     <section class="view" id="view-settings">
       <div class="card">
         <div class="card-head"><h2>Account</h2></div>
-        <label class="field"><span>Email</span><input type="email" value="perez@example.com"></label>
-        <label class="field"><span>Sign-in</span><input type="text" value="Email code + Google" disabled></label>
-        <button class="btn btn-dark">Save</button>
+        <label class="field"><span>Email</span><input type="email" id="acctEmail" disabled></label>
+        <label class="field"><span>Display name</span><input type="text" id="acctDisplayName" maxlength="30" placeholder="How should we call you?"></label>
+        <p class="msg" id="profileMsg"></p>
+        <button class="btn btn-dark" id="saveProfileBtn">Save display name</button>
+        <h3>Password</h3>
+        <p class="muted" id="pwStatus">Checking…</p>
+        <div id="pwForm" hidden>
+          <label class="field" id="currentPwField"><span>Current password</span><input type="password" id="currentPassword" autocomplete="current-password"></label>
+          <label class="field"><span>New password</span><input type="password" id="newPassword" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></label>
+          <label class="field"><span>Confirm new password</span><input type="password" id="confirmPassword" autocomplete="new-password" placeholder="Repeat your new password"></label>
+          <p class="msg" id="pwMsg"></p>
+          <button class="btn btn-dark" id="savePasswordBtn">Save password</button>
+        </div>
+        <p><button class="btn btn-ghost" id="togglePwBtn">Set a password</button></p>
+        <p class="muted" id="signinMethods"></p>
       </div>
       <div class="card">
         <div class="card-head"><h2>Your photos &amp; data</h2></div>
@@ -266,6 +278,6 @@
 </div>
 
 <script src="modal.js?v=20261111a"></script>
-<script src="dashboard.js?v=20261111a"></script>
+<script src="dashboard.js?v=20261112"></script>
 </body>
 </html>
