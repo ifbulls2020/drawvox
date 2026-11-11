@@ -207,9 +207,13 @@ function renderCharacters() {
     b.addEventListener("click", async () => {
       const c = characters.find((x) => x.id === b.dataset.del);
       if (!c || !confirm(`Delete character "${c.name}" and all its photos? This can't be undone.`)) return;
-      const { ok } = await api(`/api/characters/${c.id}`, { method: "DELETE" });
-      if (ok) { await loadCharacters(); renderCharacters(); renderSummary(); }
-      else alert("Couldn't delete that character — please try again.");
+      try {
+        const { ok } = await api(`/api/characters/${c.id}`, { method: "DELETE" });
+        if (ok) { await loadCharacters(); renderCharacters(); renderSummary(); }
+        else alert("Couldn't delete that character — please try again.");
+      } catch {
+        alert("Couldn't delete that character — please try again.");
+      }
     }));
 }
 
