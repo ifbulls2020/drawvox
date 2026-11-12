@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 192">
+  <title>DrawVox — logo</title>
+  <!-- Lockup: the favicon mark (coral tile + white D) + the wordmark.
+       "Draw" in warm ink #1d1a16, "Vox" in coral #ff6b4a — the same
+       split as the dashboard sidebar brand. -->
+  <g transform="translate(16,16) scale(0.3125)">
+    <rect x="32" y="32" width="448" height="448" rx="112" fill="#ff6b4a"/>
+    <path fill="#ffffff" fill-rule="evenodd" d="M176 150 L176 362 C306 362 348 320 348 256 C348 192 306 150 176 150 Z M224 198 L224 314 C276 314 300 292 300 256 C300 220 276 198 224 198 Z"/>
+  </g>
+  <text x="204" y="129" font-family="Arial, Helvetica, sans-serif" font-size="92" font-weight="800" letter-spacing="-2"><tspan fill="#1d1a16">Draw</tspan><tspan fill="#ff6b4a">Vox</tspan></text>
+</svg>

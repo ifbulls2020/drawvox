@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>DrawVox</title>
+  <!-- Brand mark: coral tile (#ff6b4a, the dashboard accent) with a white
+       bold "D" drawn as one stroke — stem + bowl, hand-drawn feel.
+       Tile radius 112/512 ≈ 22%, the app-icon squircle. -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="#ff6b4a"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M176 150 L176 362 C306 362 348 320 348 256 C348 192 306 150 176 150 Z M224 198 L224 314 C276 314 300 292 300 256 C300 220 276 198 224 198 Z"/>
+</svg>
