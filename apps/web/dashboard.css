@@ -17,6 +17,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 /* ---------- sidebar ---------- */
 .sidebar { background: #fffdf9; border-right: 1px solid var(--line); padding: 22px 16px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 0; height: 100vh; }
 .brand { font-size: 24px; font-weight: 800; letter-spacing: -.5px; padding: 0 8px; }
+.brand[href] { color: inherit; text-decoration: none; }
 .brand span { color: var(--accent); }
 .side-nav { display: flex; flex-direction: column; gap: 4px; }
 .nav-item { text-align: left; border: 0; background: transparent; padding: 10px 12px; border-radius: 10px; font-size: 15px; color: var(--ink-soft); cursor: pointer; }
