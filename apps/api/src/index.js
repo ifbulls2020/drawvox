@@ -1805,6 +1805,23 @@ async function apimartUpload(env, bytes, filename, contentType) {
   return url;
 }
 
+// ---- Creem 内容审核 ----
+// 生成前筛查：decision 只有 allow 才放行；flag 与 deny 都拦；接口失败 fail closed。
+// 接在生成接口扣点/建任务之前；CREEM_API_KEY 为 Worker 密钥（live key，creem_ 开头）。
+async function moderatePrompt(env, prompt, externalId) {
+  const key = env.CREEM_API_KEY;
+  if (!key) throw new Error("moderation not configured: CREEM_API_KEY missing");
+  const resp = await fetch("https://api.creem.io/v1/moderation/prompt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": key },
+    body: JSON.stringify({ prompt, external_id: externalId }),
+  });
+  if (!resp.ok) throw new Error(`moderation api http ${resp.status}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!data || typeof data.decision !== "string") throw new Error("moderation api bad response");
+  return data.decision; // allow | flag | deny
+}
+
 async function apimartSubmit(env, payload) {
   const resp = await fetch(`${APIMART_BASE}/images/generations`, {
     method: "POST",
@@ -2062,6 +2079,29 @@ async function createJob(request, env, user) {
   const jobId = newId();
   const t = now();
   const recipeVersion = `style-${styleId}${scene ? "-scene-v1" : "-v0"}${expression ? "-expr-v1" : ""}${sceneUpload ? "-scu-v1" : ""}`;
+
+  // Creem 内容审核：筛查最终段的完整提示词（全部用户选择都已拼进提示词），扣点/建任务之前。
+  // decision 只有 allow 才放行；flag 与 deny 都拦；接口失败 fail closed（不生成、不扣点）。
+  const screenIdentity = style.stage_count > 1
+    ? [{ slot: "anchor", url: "" }]
+    : ["front", "side", "full"].filter((s) => slots[s]).map((slot) => ({ slot, url: "" }));
+  const screenPrompt = buildGenerationCall({
+    style, stage: style.stage_count > 1 ? 2 : 0, identity: screenIdentity, pose, outfit,
+    framing: effectiveFraming, tier, scene, sceneStrong,
+    sceneUploadUrl: sceneUpload ? "placeholder" : null, expression, ratio: ratio.id,
+  }).prompt;
+  let decision;
+  try {
+    decision = await moderatePrompt(env, screenPrompt, `job:${jobId}`);
+  } catch (e) {
+    console.log(`job ${jobId} moderation failed closed: ${e.message}`);
+    return { data: { error: "moderation_unavailable" }, status: 503 };
+  }
+  if (decision !== "allow") {
+    console.log(`job ${jobId} blocked by moderation: ${decision}`);
+    return { data: { error: "content_blocked", decision }, status: 400 };
+  }
+
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO jobs (id, user_id, character_id, style_id, pose_id, outfit_id, tier, framing, stage_count, status, points_cost, recipe_version, scene_id, scene_strong, scene_upload_id, expression_id, ratio, created_at, updated_at)

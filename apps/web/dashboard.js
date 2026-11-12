@@ -956,6 +956,8 @@ $("#generateBtn").addEventListener("click", async () => {
     if (status === 402) msg.textContent = `Not enough credits — this costs ${data.required}, you have ${data.balance}.`;
     else if (status === 429) msg.textContent = data && data.error === "daily_limit" ? "Daily limit reached (50 jobs/day) — try again tomorrow." : "You already have 2 jobs running — wait for one to finish.";
     else if (status === 400 && data && data.error === "character_incomplete") msg.textContent = `Character "${sel.name}" needs front and side photos first.`;
+    else if (status === 400 && data && data.error === "content_blocked") msg.textContent = "This combination can't be generated — it was flagged by content screening. Try a different style, pose, or scene.";
+    else if (status === 503 && data && data.error === "moderation_unavailable") msg.textContent = "Content screening is temporarily unavailable — please try again in a moment.";
     else if (status === 400) msg.textContent = "That combination didn't work — please pick a style and pose and try again.";
     else msg.textContent = "Couldn't start the job — please try again.";
     renderSummary();
