@@ -1500,7 +1500,10 @@ async function googleCallback(request, env) {
     info = await resp.json();
   } catch { return { raw: googleRedirect("google_failed") }; }
   const email = String(info.email || "").trim().toLowerCase();
-  if (!email || info.verified_email !== true) return { raw: googleRedirect("google_email_unverified") };
+  // Google userinfo 返回的是 email_verified（OIDC 标准字段），不是 verified_email；
+  // 两个都认，避免字段名再出问题。
+  const emailVerified = info.email_verified === true || info.verified_email === true;
+  if (!email || !emailVerified) return { raw: googleRedirect("google_email_unverified") };
   const googleSub = String(info.sub || "");
   if (!googleSub) return { raw: googleRedirect("google_failed") };
 
