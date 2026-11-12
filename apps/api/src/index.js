@@ -310,8 +310,8 @@ const CATALOG = {
     {
       "id": "FI-005",
       "legacy": "336",
-      "name_en": "Nike Dynamic Athletic Action & Dramatic Contrast Photography",
-      "artist": "Nike / 耐克",
+      "name_en": "Dynamic Athletic Action & Dramatic Contrast Photography",
+      "artist": "Athletic Advertising / 运动广告摄影",
       "group": "FI",
       "type": "photo",
       "stage_count": 1,
@@ -323,8 +323,8 @@ const CATALOG = {
     {
       "id": "FI-007",
       "legacy": "338",
-      "name_en": "Gucci 1970s Vintage Glamour Cinematic Editorial Photography",
-      "artist": "Gucci / 古驰",
+      "name_en": "1970s Vintage Glamour Cinematic Editorial Photography",
+      "artist": "1970s Vintage Fashion / 70年代复古时尚",
       "group": "FI",
       "type": "photo",
       "stage_count": 1,
@@ -349,8 +349,8 @@ const CATALOG = {
     {
       "id": "FI-010",
       "legacy": "341",
-      "name_en": "Vogue Haute Couture Dramatic Lighting Fashion Editorial",
-      "artist": "Vogue / 时尚杂志",
+      "name_en": "Haute Couture Dramatic Lighting Fashion Editorial",
+      "artist": "Fashion Editorial / 时装杂志",
       "group": "FI",
       "type": "photo",
       "stage_count": 1,
