@@ -19,6 +19,10 @@
   .signin-card .msg.error { color: #c0362c; }
   .signin-card .msg.ok { color: #1e7d46; }
   .signin-card .switch { background: none; border: 0; color: #ff6b4a; cursor: pointer; font-size: 14px; padding: 0; margin-top: 12px; }
+  .signin-card .divider { display: flex; align-items: center; gap: 12px; color: #a39a89; font-size: 13px; margin: 20px 0 14px; }
+  .signin-card .divider::before, .signin-card .divider::after { content: ""; flex: 1; border-top: 1px solid #e8e0d4; }
+  .signin-card button.google { width: 100%; padding: 12px; border: 1px solid #d9d2c4; border-radius: 10px; background: #fff; color: #3c2d19; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .signin-card button.google:hover { background: #fffdf9; border-color: #c9c0ae; }
   .code-input { letter-spacing: 8px; text-align: center; font-size: 22px !important; }
 </style>
 </head>
@@ -36,6 +40,8 @@
       <button class="primary" id="sendBtn" type="submit">Email me a code</button>
       <button class="switch" id="toPasswordBtn" type="button">Sign in with password instead</button>
       <button class="switch" id="toRegisterBtn" type="button">Create an account</button>
+      <div class="divider">or</div>
+      <button class="google" id="googleBtn" type="button"><span style="font-size:18px; font-weight:700;"><span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span></span> Continue with Google</button>
     </form>
 
     <form id="codeForm" hidden>
@@ -91,6 +97,6 @@
   </div>
   <p style="text-align:center; margin-top:16px;"><a href="index.html">← Back to home</a></p>
 </div>
-<script src="sign-in.js?v=20261112"></script>
+<script src="sign-in.js?v=20261112b"></script>
 </body>
 </html>

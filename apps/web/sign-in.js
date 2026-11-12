@@ -18,6 +18,11 @@ const ERRORS = {
   code_mismatch: "That code doesn't match.",
   too_many_attempts: "Too many wrong tries. Request a new code.",
   invalid_input: "Enter the 6-digit code from your email.",
+  google_denied: "Google sign-in was cancelled. You can try again or use an email code.",
+  google_state: "That Google sign-in expired or doesn't match — please try again.",
+  google_email_unverified: "That Google account's email isn't verified. Verify it with Google first, or use an email code.",
+  google_not_configured: "Google sign-in isn't switched on yet. Please use an email code for now.",
+  google_failed: "Google sign-in didn't go through. Please try again or use an email code.",
 };
 
 function say(el, key, ok = false) {
@@ -107,6 +112,19 @@ $("codeForm").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+
+// ---- Google sign-in: the button navigates to the Worker, which 302s to
+// Google; on the way back the Worker signs the user in and redirects here.
+// Google 侧回来的错误用 ?error= 带回，显示在默认视图的提示行里。
+$("googleBtn").addEventListener("click", () => {
+  const next = new URLSearchParams(location.search).get("next");
+  const qs = next && next.startsWith("/") && !next.startsWith("//")
+    ? "?next=" + encodeURIComponent(next) : "";
+  location.href = `${API}/api/auth/google/start${qs}`;
+});
+
+const googleError = new URLSearchParams(location.search).get("error");
+if (googleError && googleError.startsWith("google_")) say($("emailMsg"), googleError);
 
 $("backBtn").addEventListener("click", () => show(codeBack));
 

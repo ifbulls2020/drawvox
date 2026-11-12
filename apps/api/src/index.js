@@ -14,6 +14,17 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 
+// ---- Google 登录（track B，2026-11-12）：OAuth 2.0 authorization code flow ----
+// GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET 从 env（Workers Secret）读；
+// 未配时 /google/start 返回 google_not_configured。
+// 同意屏幕 Testing 模式：只有列出的测试用户能登录；scope 仅 openid/email/profile。
+const GOOGLE_REDIRECT_URI = "https://api.drawvox.com/api/auth/google/callback";
+const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo";
+const WEB_ORIGIN = "https://drawvox.com";
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+
 // 站长邮箱（投稿功能 2026-11-10）：唯一管理员，可下架任何已投稿的图片、查看举报。
 // 只有一个管理员时用常量；要加人时改成 env 变量或 admins 表。
 const ADMIN_EMAIL = "ifbulls2017@gmail.com";
@@ -1385,6 +1396,142 @@ async function verifyCode(request, env) {
   };
 }
 
+// ---- Google 登录（track B，2026-11-12）----
+// state 存在 HttpOnly cookie 里（dv_oauth_state，10 分钟），值 = state + "." + encodeURIComponent(next)；
+// next 只允许站内相对路径（防 open redirect）。
+
+function oauthStateCookie(value, maxAgeSec) {
+  return `dv_oauth_state=${value}; Domain=.drawvox.com; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
+}
+
+function readOauthState(request) {
+  const cookie = request.headers.get("Cookie") || "";
+  const m = cookie.match(/(?:^|;\s*)dv_oauth_state=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+function clearOauthStateCookie() {
+  return oauthStateCookie("", 0);
+}
+
+// 恒定时间比较（与 verifyPassword 同一款按位或累积写法）。
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function validNext(next) {
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard.html";
+}
+
+function googleRedirect(error) {
+  const headers = new Headers();
+  headers.set("Location", `${WEB_ORIGIN}/sign-in.html?error=${error}`);
+  headers.append("Set-Cookie", clearOauthStateCookie());
+  return new Response(null, { status: 302, headers });
+}
+
+// GET /api/auth/google/start — 发 state cookie，302 跳 Google 授权页。
+function googleStart(request, env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return { data: { error: "google_not_configured" }, status: 500 };
+  }
+  const url = new URL(request.url);
+  const next = validNext(url.searchParams.get("next"));
+  const state = randomToken();
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: GOOGLE_REDIRECT_URI,
+    scope: "openid email profile",
+    state,
+    access_type: "offline",
+    prompt: "select_account",
+  });
+  const headers = new Headers();
+  headers.set("Location", `${GOOGLE_AUTH_URL}?${params.toString()}`);
+  headers.append("Set-Cookie", oauthStateCookie(`${state}.${encodeURIComponent(next)}`, OAUTH_STATE_TTL_MS / 1000));
+  return { raw: new Response(null, { status: 302, headers }) };
+}
+
+// GET /api/auth/google/callback — 验 state → code 换 token → userinfo → 解析账号 → 发会话 → 回站内。
+async function googleCallback(request, env) {
+  const url = new URL(request.url);
+  // Google 侧拒绝授权（用户点了拒绝）。
+  if (url.searchParams.get("error")) return { raw: googleRedirect("google_denied") };
+  const stateParam = url.searchParams.get("state") || "";
+  const code = url.searchParams.get("code") || "";
+  const stored = readOauthState(request);
+  if (!stored || !code) return { raw: googleRedirect("google_state") };
+  const dot = stored.indexOf(".");
+  const state = dot >= 0 ? stored.slice(0, dot) : stored;
+  const next = dot >= 0 ? validNext(decodeURIComponent(stored.slice(dot + 1))) : "/dashboard.html";
+  if (!constantTimeEqual(state, stateParam)) return { raw: googleRedirect("google_state") };
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return { raw: googleRedirect("google_not_configured") };
+
+  // code → access token。
+  let tokenData;
+  try {
+    const resp = await fetch(GOOGLE_TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: GOOGLE_REDIRECT_URI,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+      }),
+    });
+    if (!resp.ok) return { raw: googleRedirect("google_failed") };
+    tokenData = await resp.json();
+  } catch { return { raw: googleRedirect("google_failed") }; }
+  if (!tokenData.access_token) return { raw: googleRedirect("google_failed") };
+
+  // access token → userinfo；邮箱必须已验证。
+  let info;
+  try {
+    const resp = await fetch(GOOGLE_USERINFO_URL, {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    if (!resp.ok) return { raw: googleRedirect("google_failed") };
+    info = await resp.json();
+  } catch { return { raw: googleRedirect("google_failed") }; }
+  const email = String(info.email || "").trim().toLowerCase();
+  if (!email || info.verified_email !== true) return { raw: googleRedirect("google_email_unverified") };
+  const googleSub = String(info.sub || "");
+  if (!googleSub) return { raw: googleRedirect("google_failed") };
+
+  // 账号解析：google_sub 已绑定 → 直接登录；邮箱已存在 → 绑定 google_sub；否则新建（+30 赠送）。
+  let user = await env.DB.prepare(`SELECT id, email FROM users WHERE google_sub = ?`).bind(googleSub).first();
+  if (!user) {
+    user = await env.DB.prepare(`SELECT id, email FROM users WHERE email = ?`).bind(email).first();
+    if (user) {
+      await env.DB.prepare(`UPDATE users SET google_sub = ? WHERE id = ?`).bind(googleSub, user.id).run();
+    } else {
+      user = { id: newId(), email };
+      const t0 = now();
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO users (id, email, google_sub, created_at) VALUES (?, ?, ?, ?)`).bind(user.id, email, googleSub, t0),
+        env.DB.prepare(
+          `INSERT INTO credit_ledger (id, user_id, delta, reason, job_id, order_id, balance_after, created_at)
+           VALUES (?, ?, ?, 'beta_grant', NULL, NULL, ?, ?)`
+        ).bind(newId(), user.id, BETA_GRANT_POINTS, BETA_GRANT_POINTS, t0),
+      ]);
+    }
+  }
+
+  // 登录：发会话 + 清 state cookie，跳回站内。
+  const session = await issueSession(env, user.id);
+  const headers = new Headers();
+  headers.set("Location", `${WEB_ORIGIN}${next}`);
+  headers.append("Set-Cookie", session.headers["Set-Cookie"]);
+  headers.append("Set-Cookie", clearOauthStateCookie());
+  return { raw: new Response(null, { status: 302, headers }) };
+}
+
 async function logout(request, env) {
   const token = readSessionToken(request);
   if (token) {
@@ -2424,6 +2571,16 @@ export default {
     }
     if (path === "/api/auth/logout" && request.method === "POST") {
       const r = await logout(request, env);
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/google/start" && request.method === "GET") {
+      const r = googleStart(request, env);
+      if (r.raw) return r.raw;
+      return reply(r.data, r.status, r.headers || {});
+    }
+    if (path === "/api/auth/google/callback" && request.method === "GET") {
+      const r = await googleCallback(request, env);
+      if (r.raw) return r.raw;
       return reply(r.data, r.status, r.headers || {});
     }
 

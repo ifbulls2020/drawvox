@@ -52,6 +52,7 @@ const ACCT_ERRORS = {
   rate_limited: "Too many tries. Please wait a bit and try again.",
 };
 let acctHasPassword = false;
+let acctGoogleLinked = false;
 
 function acctSay(el, text, kind) {
   el.textContent = text || "";
@@ -64,12 +65,16 @@ function renderPasswordBlock() {
     : "No password set — email codes still work.";
   $("#togglePwBtn").textContent = acctHasPassword ? "Change password" : "Set a password";
   $("#currentPwField").hidden = !acctHasPassword;
+  $("#googleStatus").textContent = acctGoogleLinked
+    ? "Google — Connected."
+    : "Google — Not connected. Sign in with Google once to link it.";
   $("#signinMethods").textContent =
-    `Sign-in methods — email code: on · password: ${acctHasPassword ? "on" : "off"}`;
+    `Sign-in methods — email code: on · password: ${acctHasPassword ? "on" : "off"} · Google: ${acctGoogleLinked ? "on" : "off"}`;
 }
 
 function initAccountSettings(user) {
   acctHasPassword = !!user.has_password;
+  acctGoogleLinked = !!user.google_linked;
   $("#acctEmail").value = user.email || "";
   $("#acctDisplayName").value = user.display_name || "";
   renderPasswordBlock();
