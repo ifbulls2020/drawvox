@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#faf7f2">
-<link rel="stylesheet" href="dashboard.css?v=20261112b">
-<link rel="stylesheet" href="gallery.css?v=20261110b">
+<link rel="stylesheet" href="dashboard.css?v=20261112v">
+<link rel="stylesheet" href="gallery.css?v=20261114a">
 </head>
 <body>
 <!-- Shown only when logged out; logged-in users get the sidebar instead. -->
@@ -56,7 +56,6 @@
     <div class="gal-main">
       <h1>Community gallery</h1>
       <p class="muted">Images shared by DrawVox creators. Click any image to see its recipe — and remix it into your own.</p>
-      <div class="chips" id="styleChips"></div>
       <div class="outputs outputs-lg" id="galGrid"></div>
       <p class="muted" id="galStatus"></p>
       <button class="btn btn-ghost" id="loadMoreBtn" hidden>Load more</button>
@@ -75,6 +74,8 @@
       <div class="tags" id="modalTags"></div>
       <div class="modal-actions">
         <button class="btn btn-dark" id="remixBtn">Remix this →</button>
+        <button class="btn btn-ghost" id="shareBtn">Share ↗</button>
+        <button class="btn btn-ghost" id="downloadBtn">Download ↓</button>
         <button class="btn btn-ghost" id="reportBtn">Report</button>
         <button class="btn btn-danger" id="removeBtn" hidden>Remove (admin)</button>
       </div>
@@ -84,6 +85,7 @@
 </div>
 
 <script src="modal.js?v=20261111a"></script>
-<script src="gallery.js?v=20261110c"></script>
-</body>
+<script src="share.js?v=20261112c"></script>
+<script src="gallery.js?v=20261114d"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a5f65bcd2df91f2a',t:'MTc5NTUwMTc1OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a5f65bcd2df91f2a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>

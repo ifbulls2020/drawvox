@@ -35,3 +35,45 @@ async function renderGallery() {
 
 checkApi();
 renderGallery();
+
+// ---- Pricing buy flow (Phase 3) ----
+// Logged in: open a Creem checkout and redirect. Not logged in: send them to
+// sign-in first, then back to #pricing. The href stays sign-in.html so the
+// buttons still do something sensible with JS off.
+async function buyProduct(key, anchor) {
+  if (anchor) anchor.style.pointerEvents = "none";
+  try {
+    const me = await fetch(`${API}/api/auth/me`, { credentials: "include" });
+    if (!me.ok) {
+      location.href = `sign-in.html?next=${encodeURIComponent("/#pricing")}`;
+      return;
+    }
+    const r = await fetch(`${API}/api/billing/checkout`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ product: key }),
+    });
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data || !data.checkout_url) {
+      if (r.status === 409 && data && data.error === "already_subscribed") {
+        if (window.showAlert) await showAlert({ title: "Already subscribed", message: "You already have an active subscription. To switch plans, cancel the current one first from your dashboard (Credits & Plan → Manage subscription)." });
+      } else if (window.showAlert) {
+        await showAlert({ message: "Couldn't open checkout — please try again." });
+      }
+      return;
+    }
+    location.href = data.checkout_url;
+  } catch {
+    if (window.showAlert) await showAlert({ message: "Couldn't open checkout — please try again." });
+  } finally {
+    if (anchor) anchor.style.pointerEvents = "";
+  }
+}
+
+document.querySelectorAll("[data-product]").forEach((a) => {
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    buyProduct(a.dataset.product, a);
+  });
+});

@@ -4,14 +4,14 @@ const API = "https://api.drawvox.com";
 
 const ERRORS = {
   invalid_email: "That email address doesn't look right.",
-  invalid_password: "Password must be 8–128 characters.",
+  invalid_password: "Password must be at least 10 characters and not a commonly used password.",
   rate_limited: "Too many tries. Please wait a bit and try again.",
   daily_cap_reached: "We've hit today's email limit. Please try again tomorrow.",
   email_not_configured: "Email sign-in isn't switched on yet. Please check back soon.",
   email_send_failed: "We couldn't send the email. Please try again.",
-  email_exists: "An account with that email already exists — try signing in instead.",
   invalid_credentials: "That email and password don't match. Check them and try again.",
-  no_password_set: "This account doesn't have a password yet — sign in with an email code, then set one in Settings.",
+  turnstile_required: "Please complete the security check, then try again.",
+  turnstile_failed: "The security check didn't pass — please try again.",
   current_password_wrong: "Your current password doesn't match.",
   code_not_found: "No code is waiting for this email. Request a new one.",
   code_expired: "That code has expired. Request a new one.",
@@ -46,6 +46,67 @@ async function post(path, body) {
   return { ok: r.ok, status: r.status, data };
 }
 
+// ---- Turnstile 人机验证（2026-11-12，P0-1 / P0-3 / P1-5）----
+// 服务端通过 GET /api/config 下发站点 key；未下发时不渲染、不传 token，
+// 注册/发码/登录流程与原来完全一致。widget 用显式渲染（render=explicit），
+// 每个表单一个容器，token 由回调保存；提交失败后重置该 widget。
+let turnstileSiteKey = null;
+let turnstileReady = null;
+const turnstileWidgets = {}; // containerId -> widgetId
+const turnstileTokens = {}; // containerId -> latest token
+
+function loadTurnstile() {
+  if (!turnstileSiteKey || window.turnstile) return Promise.resolve();
+  if (turnstileReady) return turnstileReady;
+  turnstileReady = new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => resolve(); // 脚本加载失败也不阻塞登录
+    document.head.appendChild(s);
+  });
+  return turnstileReady;
+}
+
+async function renderTurnstile(containerId) {
+  if (!turnstileSiteKey || turnstileWidgets[containerId] != null) return;
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  await loadTurnstile();
+  if (!window.turnstile) return;
+  turnstileWidgets[containerId] = window.turnstile.render(el, {
+    sitekey: turnstileSiteKey,
+    callback: (token) => { turnstileTokens[containerId] = token; },
+    "expired-callback": () => { turnstileTokens[containerId] = ""; },
+    "error-callback": () => { turnstileTokens[containerId] = ""; },
+  });
+}
+
+function turnstileToken(containerId) {
+  return turnstileTokens[containerId] || "";
+}
+
+function resetTurnstile(containerId) {
+  if (window.turnstile && turnstileWidgets[containerId] != null) {
+    window.turnstile.reset(turnstileWidgets[containerId]);
+  }
+  turnstileTokens[containerId] = "";
+}
+
+// 启动时读一次配置；有站点 key 才渲染验证框。
+(async () => {
+  try {
+    const r = await fetch(`${API}/api/config`);
+    const data = await r.json();
+    if (data && data.turnstile_site_key) {
+      turnstileSiteKey = data.turnstile_site_key;
+      renderTurnstile("tsEmail");
+    }
+  } catch { /* 配置读不到就当没配人机验证 */ }
+})();
+
 // After login, return to where the user came from (e.g. a gallery "Remix"
 // link) instead of always landing on the dashboard.
 function goNext() {
@@ -70,6 +131,10 @@ function show(view) {
   for (const key of Object.keys(VIEWS)) $(VIEWS[key].form).hidden = key !== view;
   $("viewTitle").textContent = VIEWS[view].title;
   $("viewSub").textContent = VIEWS[view].sub;
+  // 切到哪个视图，就渲染该视图的验证框（隐藏容器里渲染可能失败，所以按需渲染）。
+  if (view === "register") renderTurnstile("tsRegister");
+  if (view === "email") renderTurnstile("tsEmail");
+  if (view === "resetEmail") renderTurnstile("tsReset");
 }
 
 // ---- email code flow (default, unchanged behaviour) ----
@@ -79,8 +144,11 @@ $("emailForm").addEventListener("submit", async (e) => {
   const btn = $("sendBtn");
   btn.disabled = true;
   try {
-    const { ok, data } = await post("/api/auth/request-code", { email: $("email").value });
-    if (!ok) return say($("emailMsg"), data.error || "email_send_failed");
+    const { ok, data } = await post("/api/auth/request-code", { email: $("email").value, turnstile_token: turnstileToken("tsEmail") });
+    if (!ok) {
+      if (data.error === "turnstile_failed" || data.error === "turnstile_required") resetTurnstile("tsEmail");
+      return say($("emailMsg"), data.error || "email_send_failed");
+    }
     currentEmail = $("email").value.trim().toLowerCase();
     codeBack = "email";
     show("code");
@@ -141,8 +209,22 @@ $("passwordForm").addEventListener("submit", async (e) => {
     const { ok, data } = await post("/api/auth/login", {
       email: $("pwEmail").value,
       password: $("pwPassword").value,
+      turnstile_token: turnstileToken("tsPassword"),
     });
-    if (!ok) return say($("pwMsg"), data.error || "invalid_credentials");
+    if (!ok) {
+      if (data.error === "turnstile_failed" || data.error === "turnstile_required") {
+        // 同一 (email, ip) 连续失败 5 次后才要求验证：显示验证框，让用户重填一次。
+        $("tsPassword").hidden = false;
+        renderTurnstile("tsPassword");
+        resetTurnstile("tsPassword");
+        return say($("pwMsg"), "turnstile_required");
+      }
+      // P1-4：密码登录失败一律只说“不匹配”；从未设过密码的用户按下述提示改走邮箱验证码。
+      if (data.error === "invalid_credentials") {
+        return sayText($("pwMsg"), `${ERRORS.invalid_credentials} If this account was created with an email code and never had a password, use "Email me a code" instead.`);
+      }
+      return say($("pwMsg"), data.error || "invalid_credentials");
+    }
     goNext();
   } catch {
     say($("pwMsg"), "invalid_credentials");
@@ -167,8 +249,12 @@ $("registerForm").addEventListener("submit", async (e) => {
     const { ok, data } = await post("/api/auth/register", {
       email: $("regEmail").value,
       password: $("regPassword").value,
+      turnstile_token: turnstileToken("tsRegister"),
     });
-    if (!ok) return say($("regMsg"), data.error || "email_send_failed");
+    if (!ok) {
+      if (data.error === "turnstile_failed" || data.error === "turnstile_required") resetTurnstile("tsRegister");
+      return say($("regMsg"), data.error || "email_send_failed");
+    }
     currentEmail = $("regEmail").value.trim().toLowerCase();
     codeBack = "register";
     show("code");
@@ -191,8 +277,11 @@ $("resetEmailForm").addEventListener("submit", async (e) => {
   const btn = $("resetEmailBtn");
   btn.disabled = true;
   try {
-    const { ok, data } = await post("/api/auth/request-reset", { email: $("resetEmail").value });
-    if (!ok) return say($("resetEmailMsg"), data.error || "email_send_failed");
+    const { ok, data } = await post("/api/auth/request-reset", { email: $("resetEmail").value, turnstile_token: turnstileToken("tsReset") });
+    if (!ok) {
+      if (data.error === "turnstile_failed" || data.error === "turnstile_required") resetTurnstile("tsReset");
+      return say($("resetEmailMsg"), data.error || "email_send_failed");
+    }
     currentEmail = $("resetEmail").value.trim().toLowerCase();
     show("resetCode");
     sayText($("resetCodeMsg"), `If ${currentEmail} has an account, we sent a reset code — it expires in 10 minutes.`, true);

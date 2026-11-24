@@ -14,7 +14,16 @@ body:not(.logged-in) .shell { grid-template-columns: 1fr; }
 .chips .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .chips .chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 #galGrid .output { cursor: pointer; }
-#galGrid .out-img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; }
+/* Waterfall / masonry (2026-11-14, Perez): the gallery holds images of
+   many sizes, so the uniform grid becomes CSS multi-columns and each card
+   keeps its image's natural ratio instead of being cropped to 3:4. */
+#galGrid.outputs { display: block; columns: 240px; column-gap: 12px; }
+#galGrid .output { display: inline-block; width: 100%; break-inside: avoid; margin: 0 0 12px; }
+#galGrid .out-img { width: 100%; aspect-ratio: auto; height: auto; object-fit: contain; display: block; }
+@media (max-width: 640px) {
+  #galGrid.outputs { columns: 2; column-gap: 8px; }
+  #galGrid .output { margin-bottom: 8px; }
+}
 #galGrid .ops { flex-wrap: wrap; }
 #galGrid .ops button { flex: 1 1 auto; }
 .gal-foot { margin-top: 24px; }

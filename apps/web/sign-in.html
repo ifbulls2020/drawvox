@@ -42,6 +42,7 @@
       <label for="email">Email address</label>
       <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
       <p class="msg" id="emailMsg"></p>
+      <div id="tsEmail" style="margin-bottom:12px;"></div>
       <button class="primary" id="sendBtn" type="submit">Email me a code</button>
       <button class="switch" id="toPasswordBtn" type="button">Sign in with password instead</button>
       <button class="switch" id="toRegisterBtn" type="button">Create an account</button>
@@ -63,6 +64,7 @@
       <label for="pwPassword">Password</label>
       <input id="pwPassword" type="password" autocomplete="current-password" required placeholder="Your password">
       <p class="msg" id="pwMsg"></p>
+      <div id="tsPassword" hidden style="margin-bottom:12px;"></div>
       <button class="primary" id="pwBtn" type="submit">Sign in</button>
       <button class="switch" id="toForgotBtn" type="button">Forgot password?</button>
       <button class="switch" id="pwBackBtn" type="button">← Use an email code instead</button>
@@ -72,10 +74,11 @@
       <label for="regEmail">Email address</label>
       <input id="regEmail" type="email" autocomplete="email" required placeholder="you@example.com">
       <label for="regPassword">Password</label>
-      <input id="regPassword" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">
+      <input id="regPassword" type="password" autocomplete="new-password" required minlength="10" placeholder="At least 10 characters">
       <label for="regConfirm">Confirm password</label>
       <input id="regConfirm" type="password" autocomplete="new-password" required placeholder="Repeat your password">
       <p class="msg" id="regMsg"></p>
+      <div id="tsRegister" style="margin-bottom:12px;"></div>
       <button class="primary" id="regBtn" type="submit">Create account</button>
       <button class="switch" id="regBackBtn" type="button">← Back to sign in</button>
     </form>
@@ -84,6 +87,7 @@
       <label for="resetEmail">Email address</label>
       <input id="resetEmail" type="email" autocomplete="email" required placeholder="you@example.com">
       <p class="msg" id="resetEmailMsg"></p>
+      <div id="tsReset" style="margin-bottom:12px;"></div>
       <button class="primary" id="resetEmailBtn" type="submit">Email me a reset code</button>
       <button class="switch" id="resetBackBtn" type="button">← Back to sign in</button>
     </form>
@@ -92,7 +96,7 @@
       <label for="resetCode">6-digit code</label>
       <input id="resetCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="••••••">
       <label for="resetPassword">New password</label>
-      <input id="resetPassword" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">
+      <input id="resetPassword" type="password" autocomplete="new-password" required minlength="10" placeholder="At least 10 characters">
       <label for="resetConfirm">Confirm new password</label>
       <input id="resetConfirm" type="password" autocomplete="new-password" required placeholder="Repeat your new password">
       <p class="msg" id="resetCodeMsg"></p>
@@ -102,6 +106,6 @@
   </div>
   <p style="text-align:center; margin-top:16px;"><a href="index.html">← Back to home</a></p>
 </div>
-<script src="sign-in.js?v=20261112b"></script>
-</body>
+<script src="sign-in.js?v=20261112c"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a5f65bd329f65846',t:'MTc5NTUwMTc2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a5f65bd329f65846',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>

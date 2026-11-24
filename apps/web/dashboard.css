@@ -35,11 +35,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .user-sub { font-size: 12px; color: var(--ink-soft); }
 
 /* ---------- main ---------- */
-.main { padding: 22px 28px 48px; max-width: 1180px; width: 100%; margin: 0 auto; }
-.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.topbar h1 { font-size: 26px; margin: 0; letter-spacing: -.5px; }
-.top-actions { display: flex; gap: 10px; align-items: center; }
-.credits-pill { background: var(--accent-soft); color: #b23c1d; font-weight: 700; padding: 8px 14px; border-radius: 99px; font-size: 14px; }
+.main { padding: 22px 28px 120px; width: 100%; }
 
 .view { display: none; flex-direction: column; gap: 16px; }
 .view.active { display: flex; }
@@ -79,7 +75,8 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; max-width: 420px; }
 .progress i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 
-.thumb { width: 54px; height: 72px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; color: rgba(0,0,0,.45); flex: none; }
+.thumb { width: 54px; height: 72px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; color: rgba(0,0,0,.45); flex: none; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .t-detail { background: linear-gradient(150deg, #ffe3b3, #ffb59e); }
 .t-line { background: linear-gradient(150deg, #dfe9ff, #bcd0ff); }
 .t-flat { background: linear-gradient(150deg, #e6f5d9, #bfe3ae); }
@@ -95,44 +92,169 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .output .ops button { flex: 1; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 0; font-size: 12px; font-weight: 600; cursor: pointer; }
 
 /* ---------- create ---------- */
-.create-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
+.create-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
 .create-main { display: flex; flex-direction: column; gap: 26px; }
 .step-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .step-head h2 { font-size: 16px; margin: 0; }
 .step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; transform: translateY(3px); }
 .step-hint { font-size: 12px; color: var(--ink-soft); }
+.picker-hint { font-size: 12px; color: var(--ink-soft); margin: 0 0 8px; }
 
 .char-chips, .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border: 1.5px solid var(--line); background: #fff; border-radius: 99px; padding: 8px 14px; font-size: 14px; cursor: pointer; font-weight: 500; }
 .chip:hover { border-color: var(--accent); }
 .chip.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .chip.dashed { border-style: dashed; color: var(--ink-soft); }
+.chip.char-chip { display: inline-flex; align-items: center; gap: 10px; padding: 8px 20px 8px 8px; font-size: 16px; }
+.char-thumb { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; flex: none; background: var(--paper); }
 
-.style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+/* ---------- unified picker loading shimmer (point 1) ----------
+   One shimmer for every picker thumbnail (style / scene / expression /
+   pose): a flowing pale gradient behind the image until it fades in
+   (img.loaded, set by inline onload + the cached-img sweep in JS).
+   While an image is loading the tile shows ONLY the shimmer — the style
+   code (.art-id) stays hidden until the image fails or there is no image
+   at all (Perez, 2026-11-12: no codes during loading).
+   The lightbox (.lb-art) uses the same shimmer. */
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.style-tile .art.has-img, .scene-tile .art.has-img, .lb-art {
+  background: linear-gradient(110deg, #f1e9db 30%, #fbf7ef 45%, #f1e9db 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.style-tile .art.has-img:has(> img.loaded), .scene-tile .art.has-img:has(> img.loaded), .lb-art.loaded { animation: none; }
+/* Loading placeholder: hide the style code whenever an image exists (it is
+   loading or loaded). No refImage, or a failed load (onerror drops has-img),
+   leaves the code visible as the fallback. */
+.style-tile .art.has-img .art-id { display: none; }
+.style-tile .art img, .scene-tile .art img, .lb-art img { opacity: 0; transition: opacity .3s ease, transform .25s ease; }
+.style-tile .art img.loaded, .scene-tile .art img.loaded, .lb-art img.loaded { opacity: 1; }
+.pose-thumb {
+  background: linear-gradient(110deg, #f1e9db 30%, #fbf7ef 45%, #f1e9db 60%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  opacity: 0; transition: opacity .3s ease;
+}
+.pose-thumb.loaded { opacity: 1; animation: none; }
+
+/* ---------- zoom lightbox (point 2, reworked 2026-11-12) ----------
+   No zoom button: the whole image area is the magnifier — hovering an
+   .art that has an image (or a pose thumb) turns the cursor into a
+   magnifier (zoom-in), and clicking anywhere on it opens the lightbox.
+   The bottom strip (.s-meta / chip label) stays a pointer and selects.
+   No on-image magnifier icon at all (2026-11-12, Perez: only the
+   cursor) — the zoom-in cursor alone signals the image is clickable.
+   No-image tiles (Plain white, Neutral, empty upload) have no image to
+   enlarge, so their .art keeps the pointer cursor and selects as before. */
+.style-tile .art.has-img, .scene-tile .art.has-img { cursor: zoom-in; }
+
+/* ---------- expression tiles: face-only crop (2026-11-12, Perez) ----------
+   Expression thumbnails are full-body renders (480x640, head in the top
+   ~35%, centred ~28-72% wide) — the tile only needs the face. The img is
+   scaled 2.3x and centred on the top, so the tile shows head + shoulders
+   only; the lightbox still opens the full-body original. */
+.scene-tile .art.face-crop img { width: 230%; height: auto; max-width: none; left: 50%; right: auto; top: 0; bottom: auto; transform: translateX(-50%); }
+.scene-tile:hover .art.face-crop img { transform: translateX(-50%) scale(1.06); }
+.pose-thumb { cursor: zoom-in; }
+
+.lightbox { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.lightbox[hidden] { display: none; }
+.lb-backdrop { position: absolute; inset: 0; background: rgba(60,45,30,.55); backdrop-filter: blur(2px); cursor: pointer; }
+.lb-card { position: relative; width: 100%; max-width: 640px; max-height: calc(100vh - 48px); background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0,0,0,.28); overflow: hidden; display: flex; flex-direction: column; }
+.lb-close { position: absolute; top: 10px; right: 10px; z-index: 3; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.18); font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); padding: 0; }
+.lb-art { position: relative; flex: 1 1 auto; min-height: 240px; max-height: calc(100vh - 160px); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lb-art img { max-width: 100%; max-height: calc(100vh - 160px); width: auto; height: auto; object-fit: contain; }
+.lb-spinner { position: absolute; width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.lb-art.loaded .lb-spinner { display: none; }
+.lb-caption { padding: 12px 16px 14px; border-top: 1px solid var(--line); flex: none; display: flex; align-items: center; gap: 12px; }
+.lb-caption .lb-text { flex: 1 1 auto; min-width: 0; }
+.lb-select { flex: none; white-space: nowrap; }
+.lb-select[hidden] { display: none; }
+.lb-title { font-size: 15px; font-weight: 700; }
+.lb-sub { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+.lb-actions { display: flex; gap: 8px; flex: none; }
+.lb-actions[hidden] { display: none; }
+.lb-actions .btn { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+/* My Gallery images open the lightbox detail view (same zoom-in cursor
+   as the picker tiles). */
+.output .out-img[data-open-output] { cursor: zoom-in; }
+
+/* Share popover + image context menu (X-style: white card, icon + label
+   rows). Shared by the public gallery modal and the My Gallery lightbox;
+   gallery.html loads this file too. */
+.dv-share-menu { position: fixed; z-index: 300; min-width: 230px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.22); padding: 6px; }
+.dv-share-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; border-radius: 9px; text-align: left; }
+.dv-share-item:hover { background: #f6f1e8; }
+.dv-share-ic { width: 20px; text-align: center; flex: none; }
+.dv-share-hint { padding: 10px 12px; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+.dv-toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 8px); z-index: 400; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 600; padding: 10px 18px; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+.dv-toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* Long-press on a detail image opens our own image menu — suppress the
+   native callout there. Grid images are untouched, so the browser's
+   native "Copy image address / Save image" still works on them. */
+.modal-img img, .lb-art img { -webkit-touch-callout: none; }
+
+.style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; align-items: start; }
 .style-tabs { margin-bottom: 12px; }
 .style-tabs .tab-count { font-weight: 400; opacity: .75; }
-.style-tile { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: #fff; text-align: left; padding: 0; }
+.style-tile { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: #fff; text-align: left; padding: 0; display: flex; flex-direction: column; }
 .style-tile:hover { border-color: #d8cdb8; }
 .style-tile.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.style-tile .art { aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; color: rgba(0,0,0,.35); position: relative; overflow: hidden; }
-.style-tile .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
+.style-tile .art { aspect-ratio: 1/1; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; color: rgba(0,0,0,.35); position: relative; overflow: hidden; }
+/* 1/1, not 4/3 (2026-11-19, Perez: the previews cut heads and feet off).
+   Measured all 38 style reference images: 35 are square 1/1 (512x512
+   or ~300x300), one is 0.88, one is 0.99, only FC-030 is 0.75 portrait.
+   The old 4/3 landscape frame with object-fit: cover cut 12.5% off the
+   top and bottom of every square image — exactly the head and the feet.
+   A square frame shows 35/38 whole; the two portrait ones lose a
+   little at the sides, and FC-030's centred figure still fits. */
+.style-tile .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .style-tile:hover .art img, .scene-tile:hover .art img { transform: scale(1.06); }
 .output .out-img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; }
 .output .ops .out-link { flex: 1; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 0; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; color: var(--ink); display: block; }
-.chip.pose-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; }
+.chip.pose-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; position: relative; }
 .pose-thumb { width: 30px; height: 40px; object-fit: cover; border-radius: 6px; flex: none; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.style-tile .s-meta { padding: 8px 10px 10px; }
-.style-tile .s-meta b { display: block; font-size: 12.5px; line-height: 1.3; }
+/* Style meta: one fixed-height row (36px) with a short ≤2-word display
+   name (STYLE_SHORT_NAMES in dashboard.js) — no code in the bar (the code
+   still shows in the Summary and in the lightbox title), and the type /
+   two-stage tags live as overlay chips on the image (.art-tags). The name
+   is nowrap and scrolls horizontally inside the bar with a hidden
+   scrollbar, so a long name never wraps or stretches the tile. Fixed
+   height + align-items: start on the grid keep every tile in a row top-
+   and bottom-aligned. */
+.style-tile .art .art-tags { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: flex; gap: 4px; }
+.style-tile .art .art-tags .tag { margin-top: 0; background: rgba(255,255,255,.92); }
+.style-tile .s-meta { height: 36px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; overflow: hidden; white-space: nowrap; }
+.style-tile .s-meta .s-name { font-weight: 700; font-size: 12.5px; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.style-tile .s-meta .s-name::-webkit-scrollbar { display: none; }
+/* Selection affordances (2026-11-12): an empty circle at the start of the
+   bottom strip that fills coral with a white tick when the tile is
+   selected, and a coral tick badge over the image of a selected tile.
+   Both are visual only — clicks still land on the tile (the badge has
+   pointer-events: none so it never blocks enlarging). */
+.sel-dot { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--ink-soft); background: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; color: #fff; }
+.style-tile.active .sel-dot, .scene-tile.active .sel-dot { border-color: var(--accent); background: var(--accent); }
+.style-tile.active .sel-dot::after, .scene-tile.active .sel-dot::after { content: "\2713"; }
+.sel-badge { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 16px; font-weight: 700; line-height: 1; display: none; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); pointer-events: none; z-index: 2; }
+.style-tile.active .sel-badge, .scene-tile.active .sel-badge { display: flex; }
 
 /* scenes: same tile pattern as styles; thumbnail img covers the emoji fallback */
 .scene-groups { display: flex; flex-direction: column; gap: 10px; }
 .scene-group .g-name { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
-.scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
-.scene-tile { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: #fff; text-align: left; padding: 0; }
+.scene-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: start; }
+/* Expressions: same tile pattern, but much smaller — a 245px face-crop tile
+   is too eye-catching. ~130px faces, ~9 per row at desktop width. */
+.scene-grid.expr-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.scene-tile { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: #fff; text-align: left; padding: 0; display: flex; flex-direction: column; }
 .scene-tile:hover { border-color: #d8cdb8; }
 .scene-tile.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.scene-tile .art { aspect-ratio: 3/4; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; background: linear-gradient(135deg, #fdf6e3, #f3e8d3); }
+.scene-tile .art { aspect-ratio: 3/4; flex: none; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; background: linear-gradient(135deg, #fdf6e3, #f3e8d3); }
+/* Scene tiles match the style tiles above (2026-11-19, Perez: scene tiles
+   were far taller than the style tiles). Scoped to #sceneGroups so the
+   outfit tiles (3:4, also .scene-tile) and expression face-crops keep
+   their own aspect. */
+#sceneGroups .scene-tile .art { aspect-ratio: 4/3; }
 .scene-tile .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
 .scene-tile .scene-emoji { font-size: 30px; line-height: 1; }
 .scene-tile.plain .art { background: #fff; }
@@ -156,15 +278,11 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .dv-input:focus { outline: none; border-color: var(--accent); }
 .dv-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
-/* Hover zoom preview (picker tiles: style / scene / expression / pose).
-   A floating card next to the tile, shown once the mouse rests still
-   ~400ms; the stillness check is the anti-misfire. */
-.zoom-preview { position: fixed; z-index: 60; width: 320px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); overflow: hidden; pointer-events: none; }
-.zoom-preview[hidden] { display: none; }
-.zoom-preview img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain; background: var(--accent-soft); }
-.zoom-preview .zp-name { padding: 10px 12px; font-size: 14px; font-weight: 600; }
-.scene-tile .s-meta { padding: 8px 10px 10px; }
-.scene-tile .s-meta b { display: block; font-size: 12.5px; line-height: 1.3; }
+/* Scene / expression meta: same fixed one-line row as styles (36px) —
+   short name kept, truncated with an ellipsis so tiles stay aligned. */
+.scene-tile .s-meta { height: 36px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; overflow: hidden; white-space: nowrap; }
+.scene-tile .s-meta .s-name { font-weight: 700; font-size: 12.5px; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-tile .s-meta .tag { margin-top: 0; flex: none; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; margin-top: 5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-soft); }
 .tag.stages { color: #b23c1d; border-color: #f3c2b8; background: #fff5f1; }
 
@@ -172,18 +290,50 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .pose-group .g-name { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
 
 .segmented { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; margin-right: 10px; }
+
+/* ---------- framing & quality, step 7 (ratio picker, Grok-style, 2026-11-12) ----------
+   Ratio is a pill button + an upward popover: 3x3-grid preview on the
+   left (the frame follows the hovered / selected ratio), the 4 ratios
+   as a list on the right. Warm DrawVox palette, not Grok's black/white.
+   Shot / Quality stay segmented controls, with a small label in front. */
+.framing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+.framing-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.framing-label { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .6px; }
+.ratio-picker { position: relative; }
+.ratio-pill { display: inline-flex; align-items: center; gap: 9px; border: 1.5px solid var(--line); background: #fff; border-radius: 99px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.ratio-pill:hover { border-color: var(--accent); }
+.ratio-pill[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ratio-pill-box { height: 16px; aspect-ratio: 3 / 4; border: 2px solid var(--ink); border-radius: 2px; flex: none; }
+.ratio-pill-placeholder { color: var(--ink-soft); font-weight: 500; }
+.ratio-pill-box.ratio-pill-empty { border-style: dashed; border-color: var(--ink-soft); background: transparent; }
+.ratio-frame.ratio-frame-empty { border-style: dashed; border-color: var(--ink-soft); background: transparent; }
+.ratio-pill-caret { font-size: 11px; color: var(--ink-soft); }
+.ratio-pop { position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 70; display: flex; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0,0,0,.2); padding: 16px; width: max-content; }
+.ratio-pop[hidden] { display: none; }
+.ratio-pop-preview { width: 192px; display: flex; flex-direction: column; align-items: center; gap: 10px; flex: none; }
+.ratio-grid { position: relative; width: 192px; height: 132px; border-radius: 12px; background-color: #fffdf9; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 3) calc(100% / 3); overflow: hidden; }
+.ratio-frame { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 2px; background: rgba(255,255,255,.65); }
+.ratio-pop-name { font-size: 14px; font-weight: 700; }
+.ratio-list { display: flex; flex-direction: column; justify-content: center; min-width: 196px; }
+.ratio-opt { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 10px 12px; border-radius: 10px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; color: var(--ink); }
+.ratio-opt:hover, .ratio-opt:focus-visible { background: var(--accent-soft); outline: none; }
+.ratio-opt-id { font-weight: 700; width: 44px; flex: none; }
+.ratio-opt-name { color: var(--ink-soft); flex: 1; }
+.ratio-opt[aria-selected="true"] .ratio-opt-name { color: var(--ink); font-weight: 700; }
+.ratio-opt-check { opacity: 0; font-weight: 700; width: 16px; text-align: right; flex: none; }
+.ratio-opt[aria-selected="true"] .ratio-opt-check { opacity: 1; }
+@media (max-width: 640px) {
+  .ratio-pop { flex-direction: column; gap: 12px; width: calc(100vw - 48px); max-width: 380px; }
+  .ratio-pop-preview { width: 100%; }
+  .ratio-grid { width: 100%; }
+}
 .seg { border: 0; background: transparent; padding: 8px 14px; border-radius: 9px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .seg.active { background: var(--ink); color: #fff; font-weight: 700; }
+.seg:disabled { opacity: .45; cursor: not-allowed; }
 
-.summary { position: sticky; top: 22px; }
-.sum-list { margin: 12px 0; }
-.sum-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
-.sum-list dt { color: var(--ink-soft); }
-.sum-list dd { margin: 0; font-weight: 600; text-align: right; }
-.sum-cost { display: flex; justify-content: space-between; align-items: center; background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin: 14px 0 8px; }
-.sum-cost strong { font-size: 20px; color: #b23c1d; }
-.sum-note { font-size: 12.5px; color: var(--ink-soft); margin: 0 0 14px; }
-.sum-fine { font-size: 12px; color: var(--ink-soft); line-height: 1.5; margin: 10px 0 0; }
+/* Required marker (2026-11-12, Perez): Character + Style are the only rows
+   that gate Generate — a small red pill next to the label, always visible. */
+.req-tag { display: inline-block; font-size: 10.5px; font-weight: 700; line-height: 1; padding: 3px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; color: #b23c1d; background: #fff5f1; border: 1px solid #f3c2b8; }
 
 /* ---------- characters ---------- */
 .char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
@@ -230,9 +380,72 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .danger-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 
 @media (max-width: 900px) {
+  .scene-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; }
   .create-grid, .plans { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .slots { grid-template-columns: 1fr; }
 }
+
+.outfit-grid-wrap { margin-top: 10px; }
+
+
+/* ---------- bottom recipe tray (2026-11-19): the right-hand Summary is
+   gone — picks now live in this fixed bar as chips, always visible, with
+   Random / Copy / Generate. Shown only on the Create view. ---------- */
+.recipe-tray { position: fixed; left: 264px; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 32px rgba(29, 26, 22, .16); padding: 10px 12px; }
+.recipe-tray[hidden] { display: none; }
+.tray-chips { display: flex; gap: 8px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tray-chips::-webkit-scrollbar { display: none; }
+.tray-chip { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 76px; max-width: 200px; border: 1.5px solid #bfe8cf; background: #e7f6ec; border-radius: 99px; padding: 4px 6px 4px 4px; font-size: 13px; font-family: inherit; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.tray-chip:not(.empty) { justify-content: space-between; }
+.tray-chip:hover { border-color: var(--accent); }
+/* Empty slot placeholders (2026-11-21, Perez: reference the other site's
+   bar — an empty slot shows its icon + label; required slots stay light
+   red until picked). Rounded-rect like the reference, not a pill. */
+.tray-chip.empty { border-color: var(--line); background: var(--paper); border-radius: 14px; padding: 4px 14px 4px 4px; color: var(--ink-soft); }
+.tray-chip.empty.required { background: #fdeceb; border-color: #f3c2b8; color: #b23c1d; }
+.tray-chip.empty .t-val { font-weight: 600; flex: 1 1 auto; min-width: 0; }
+.t-chip-icon { width: 40px; height: 40px; border-radius: 10px; background: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tray-chip.empty.required .t-chip-icon { color: #b23c1d; }
+.t-chip-img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: var(--paper); }
+.t-chip-avatar { width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 15px; }
+.tray-chip .t-val { font-weight: 700; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.tray-chip .t-x { border: 0; background: rgba(29, 26, 22, .08); width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-soft); padding: 0; }
+.tray-chip .t-x:hover { background: #f3c2b8; color: #b23c1d; }
+.tray-clear { border: 1px solid var(--line); background: #fff; border-radius: 12px; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ink-soft); flex: none; padding: 0; }
+.tray-clear:hover { border-color: #f3c2b8; color: #b23c1d; }
+.tray-actions { display: flex; gap: 8px; align-items: center; flex: none; }
+.tray-cost { text-align: right; line-height: 1.3; }
+.tray-cost strong { font-size: 15px; color: #b23c1d; display: block; white-space: nowrap; }
+.tray-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--ink-soft); }
+.tray-msg:empty { display: none; }
+.step { scroll-margin-top: 12px; }
+@media (max-width: 900px) {
+  .recipe-tray { left: 12px; right: 12px; bottom: 12px; }
+}
+
+/* ---------- outfit grid (2026-11-19, Perez: the 5-column stretch made
+   outfit tiles huge on wide screens, and the truncated group tag in the
+   bar — "Chine..." — said nothing). Same auto-fill cap as the style
+   grid (~240px tiles, more columns on wide screens); the tag is gone,
+   the bar is just the outfit name. ---------- */
+#outfitGrid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+@media (max-width: 900px) {
+  #outfitGrid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+
+/* ---------- outfit cards, reference-library style (2026-11-19, Perez:
+   copy the reference site's card presentation, not the garments).
+   Corner pills on the image, an add-to-recipe button on the image,
+   title + source + English prompt line under it. ---------- */
+#outfitGrid .sel-badge { display: none; }
+.outfit-card .o-code { position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(30, 30, 30, .85); color: #fff; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 999px; }
+.outfit-card .o-group { position: absolute; top: 10px; right: 10px; z-index: 2; background: rgba(255, 255, 255, .92); color: #333; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 999px; }
+.outfit-card .o-add { position: absolute; left: 10px; bottom: 10px; z-index: 2; background: rgba(30, 30, 30, .85); color: #fff; border: 0; font-size: 13px; font-weight: 600; line-height: 1; padding: 9px 14px; border-radius: 999px; cursor: pointer; }
+.outfit-card .o-add.added { background: #e8590c; }
+.outfit-card .o-body { padding: 12px 14px 14px; text-align: left; }
+.outfit-card .o-title { font-size: 15px; font-weight: 700; line-height: 1.35; }
+.outfit-card .o-sub { font-size: 12px; color: #888; margin-top: 4px; }
+.outfit-card .o-prompt { font-size: 12px; color: #999; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
