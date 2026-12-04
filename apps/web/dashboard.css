@@ -336,9 +336,10 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .req-tag { display: inline-block; font-size: 10.5px; font-weight: 700; line-height: 1; padding: 3px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; color: #b23c1d; background: #fff5f1; border: 1px solid #f3c2b8; }
 
 /* ---------- characters ---------- */
-.char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 12px; }
 .char-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; gap: 14px; align-items: center; }
-.char-card .thumb { width: 62px; height: 82px; }
+.char-card > div:nth-child(2) { flex: 1; min-width: 0; }
+.char-card .thumb { width: 62px; height: 82px; flex-shrink: 0; }
 .char-card b { font-size: 16px; }
 .slot-status { font-size: 12.5px; color: var(--ink-soft); line-height: 1.7; }
 .slot-status .ok { color: var(--good); font-weight: 700; }
